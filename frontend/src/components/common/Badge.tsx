@@ -14,35 +14,41 @@ export const Badge: React.FC<BadgeProps> = ({
   severity,
   status,
   children,
-  className = ''
+  className = '',
 }) => {
   if (variant === 'severity' && severity) {
     const s = String(severity).toUpperCase();
-    let colorClasses = 'bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]';
+    let styleClasses =
+      'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)] border-[var(--status-neutral-border)]';
     let dotColor = 'bg-[#64748B]';
 
     if (s === 'CRITICAL') {
-      colorClasses = 'bg-[#FEF2F2] text-[#DC4545] border-[#FECACA]';
-      dotColor = 'bg-[#DC4545]';
+      styleClasses =
+        'bg-[var(--status-critical-bg)] text-[var(--status-critical-text)] border-[var(--status-critical-border)]';
+      dotColor = 'bg-[#EF4444]';
     } else if (s === 'MAJOR') {
-      colorClasses = 'bg-[#FFF7ED] text-[#EA580C] border-[#FED7AA]';
-      dotColor = 'bg-[#EA580C]';
+      styleClasses =
+        'bg-[var(--status-major-bg)] text-[var(--status-major-text)] border-[var(--status-major-border)]';
+      dotColor = 'bg-[#F97316]';
     } else if (s === 'MINOR') {
-      colorClasses = 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]';
-      dotColor = 'bg-[#D97706]';
+      styleClasses =
+        'bg-[var(--status-minor-bg)] text-[var(--status-minor-text)] border-[var(--status-minor-border)]';
+      dotColor = 'bg-[#F59E0B]';
     } else if (s === 'WARNING') {
-      colorClasses = 'bg-[#FEFCE8] text-[#CA8A04] border-[#FEF08A]';
-      dotColor = 'bg-[#CA8A04]';
+      styleClasses =
+        'bg-[var(--status-warning-bg)] text-[var(--status-warning-text)] border-[var(--status-warning-border)]';
+      dotColor = 'bg-[#EAB308]';
     } else if (s === 'INFO' || s === 'CLEAR') {
-      colorClasses = 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]';
-      dotColor = 'bg-[#2563EB]';
+      styleClasses =
+        'bg-[var(--status-info-bg)] text-[var(--status-info-text)] border-[var(--status-info-border)]';
+      dotColor = 'bg-[#3B82F6]';
     }
 
     return (
       <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${colorClasses} ${className}`}
+        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${styleClasses} ${className}`}
       >
-        <span className={`w-1.5 h-1.5 rounded-full ${dotColor} mr-1.5`} />
+        <span className={`w-1.5 h-1.5 rounded-full ${dotColor} mr-1.5 shrink-0`} />
         {children || s}
       </span>
     );
@@ -50,19 +56,26 @@ export const Badge: React.FC<BadgeProps> = ({
 
   if (variant === 'status' && status) {
     const st = String(status).toUpperCase();
-    let colorClasses = 'bg-[#F1F5F9] text-[#64748B] border-[#E2E8F0]';
+    let styleClasses =
+      'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)] border-[var(--status-neutral-border)]';
 
-    if (st === 'ACTIVE' || st === 'OPEN') {
-      colorClasses = 'bg-[#ECFDF5] text-[#16A36A] border-[#A7F3D0]';
-    } else if (st === 'ACKNOWLEDGED') {
-      colorClasses = 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]';
-    } else if (st === 'RESOLVED' || st === 'CLEARED') {
-      colorClasses = 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]';
+    if (st === 'ACTIVE' || st === 'OPEN' || st === 'ONLINE') {
+      styleClasses =
+        'bg-[var(--status-success-bg)] text-[var(--status-success-text)] border-[var(--status-success-border)]';
+    } else if (st === 'ACKNOWLEDGED' || st === 'MAINTENANCE') {
+      styleClasses =
+        'bg-[var(--status-info-bg)] text-[var(--status-info-text)] border-[var(--status-info-border)]';
+    } else if (st === 'DEGRADED' || st === 'PARTIAL') {
+      styleClasses =
+        'bg-[var(--status-major-bg)] text-[var(--status-major-text)] border-[var(--status-major-border)]';
+    } else if (st === 'OFFLINE' || st === 'FAILED') {
+      styleClasses =
+        'bg-[var(--status-critical-bg)] text-[var(--status-critical-text)] border-[var(--status-critical-border)]';
     }
 
     return (
       <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${colorClasses} ${className}`}
+        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border whitespace-nowrap ${styleClasses} ${className}`}
       >
         {children || st}
       </span>
@@ -71,7 +84,7 @@ export const Badge: React.FC<BadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0] ${className}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)] border border-[var(--status-neutral-border)] whitespace-nowrap ${className}`}
     >
       {children}
     </span>

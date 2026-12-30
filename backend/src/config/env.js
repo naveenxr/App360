@@ -29,7 +29,22 @@ const envSchema = z.object({
   INGESTION_ENABLED: z
     .string()
     .default('true')
-    .transform((val) => val === 'true')
+    .transform((val) => val === 'true'),
+  MISTRAL_API_KEY: z.string().optional().default(''),
+  MISTRAL_API_URL: z.string().default('https://api.mistral.ai/v1/chat/completions'),
+  MISTRAL_MODEL: z.string().default('mistral-small-latest'),
+  MISTRAL_TIMEOUT_MS: z
+    .string()
+    .default('20000')
+    .transform((val) => parseInt(val, 10)),
+  MISTRAL_MAX_TOKENS: z
+    .string()
+    .default('900')
+    .transform((val) => parseInt(val, 10)),
+  ASSISTANT_CACHE_TTL_MS: z
+    .string()
+    .default('30000')
+    .transform((val) => parseInt(val, 10))
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

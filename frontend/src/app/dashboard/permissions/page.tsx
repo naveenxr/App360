@@ -5,18 +5,22 @@ import roleService from '../../../services/roleService';
 import { Role, RolePermissions, ActionPermissions, AssignedUserMeta } from '../../../types/rbac';
 import { useAuth } from '../../../context/AuthContext';
 import Modal from '../../../components/common/Modal';
+import PageHeader from '../../../components/ui/PageHeader';
+import Button from '../../../components/ui/Button';
+import Card from '../../../components/ui/Card';
+import { Select } from '../../../components/ui/FormControls';
+import { DataTableContainer } from '../../../components/ui/DataTable';
+import { LoadingState, ErrorBanner } from '../../../components/ui/StatusStates';
 import {
   Grid3X3,
   ShieldCheck,
   Save,
   RefreshCw,
   Lock,
-  Loader2,
   CheckCircle2,
-  AlertCircle,
   HelpCircle,
   Users,
-  User
+  User,
 } from 'lucide-react';
 
 const MODULES_SPEC: { id: string; label: string; desc: string }[] = [
@@ -28,14 +32,14 @@ const MODULES_SPEC: { id: string; label: string; desc: string }[] = [
   { id: 'user', label: '6. User Management', desc: 'Operator provisioning, status toggles & directories' },
   { id: 'role', label: '7. Role Management', desc: 'Dynamic RBAC role definitions and capabilities' },
   { id: 'settings', label: '8. System Settings', desc: 'Runtime parameters, thresholds & engine preferences' },
-  { id: 'audit', label: '9. Audit Logs', desc: 'Immutable administrative action logs and compliance audit' }
+  { id: 'audit', label: '9. Audit Logs', desc: 'Immutable administrative action logs and compliance audit' },
 ];
 
 const ACTIONS = [
   { key: 'create' as const, label: 'CREATE' },
   { key: 'read' as const, label: 'READ' },
   { key: 'update' as const, label: 'UPDATE' },
-  { key: 'delete' as const, label: 'DELETE' }
+  { key: 'delete' as const, label: 'DELETE' },
 ];
 
 export default function PermissionMatrixPage() {
@@ -79,7 +83,7 @@ export default function PermissionMatrixPage() {
             read: Boolean(defaultRole.permissions?.[m.id]?.read),
             create: Boolean(defaultRole.permissions?.[m.id]?.create),
             update: Boolean(defaultRole.permissions?.[m.id]?.update),
-            delete: Boolean(defaultRole.permissions?.[m.id]?.delete)
+            delete: Boolean(defaultRole.permissions?.[m.id]?.delete),
           };
         });
         setPermissions(perms);
@@ -110,7 +114,7 @@ export default function PermissionMatrixPage() {
           read: Boolean(targetRole.permissions?.[m.id]?.read),
           create: Boolean(targetRole.permissions?.[m.id]?.create),
           update: Boolean(targetRole.permissions?.[m.id]?.update),
-          delete: Boolean(targetRole.permissions?.[m.id]?.delete)
+          delete: Boolean(targetRole.permissions?.[m.id]?.delete),
         };
       });
       setPermissions(perms);
@@ -133,7 +137,7 @@ export default function PermissionMatrixPage() {
             read: Boolean(targetRole.permissions?.[m.id]?.read),
             create: Boolean(targetRole.permissions?.[m.id]?.create),
             update: Boolean(targetRole.permissions?.[m.id]?.update),
-            delete: Boolean(targetRole.permissions?.[m.id]?.delete)
+            delete: Boolean(targetRole.permissions?.[m.id]?.delete),
           };
         });
         setPermissions(perms);
@@ -151,8 +155,8 @@ export default function PermissionMatrixPage() {
         ...prev,
         [moduleKey]: {
           ...mod,
-          [actionKey]: !mod[actionKey]
-        }
+          [actionKey]: !mod[actionKey],
+        },
       };
     });
   };
@@ -166,9 +170,10 @@ export default function PermissionMatrixPage() {
     try {
       await roleService.updateRolePermissions(selectedRoleId, permissions);
       setIsConfirmModalOpen(false);
-      setSuccessMsg('Permissions matrix successfully committed to MongoDB. Effective immediately across all active sessions.');
+      setSuccessMsg(
+        'Permissions matrix successfully committed to MongoDB. Effective immediately across all active sessions.'
+      );
 
-      // Refresh role list state in background
       const data = await roleService.getRoles();
       setRoles(data);
     } catch (err: unknown) {
@@ -186,54 +191,56 @@ export default function PermissionMatrixPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5EAF1]">
-        <div>
-          <h1 className="text-xl font-bold text-[#172B4D] tracking-tight flex items-center gap-2">
-            <Grid3X3 className="w-5 h-5 text-[#2563EB]" />
-            <span>Dynamic Permission Matrix</span>
-          </h1>
-          <p className="text-xs text-[#64748B]">
-            Carrier-grade dynamic authorization matrix configured across 9 system modules and 4 action primitives
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setIsRefreshing(true);
-              fetchMatrix();
-            }}
-            disabled={isRefreshing}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 text-[#172B4D] border border-[#E5EAF1] shadow-sm transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563EB]' : 'text-[#64748B]'}`} />
-            <span>Refresh</span>
-          </button>
-
-          {isAdministrator && !isSelectedAdmin && (
-            <button
-              onClick={() => setIsConfirmModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-blue-700 text-white shadow-sm transition-all"
+      <PageHeader
+        title="Dynamic Permission Matrix"
+        description="Carrier-grade dynamic authorization matrix configured across 9 system modules and 4 action primitives"
+        icon={<Grid3X3 className="w-4 h-4" />}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setIsRefreshing(true);
+                fetchMatrix();
+              }}
+              disabled={isRefreshing}
+              leftIcon={
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${
+                    isRefreshing ? 'animate-spin text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+                  }`}
+                />
+              }
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>Save Changes</span>
-            </button>
-          )}
-        </div>
-      </div>
+              Refresh
+            </Button>
+
+            {isAdministrator && !isSelectedAdmin && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsConfirmModalOpen(true)}
+                leftIcon={<Save className="w-3.5 h-3.5" />}
+              >
+                Save Changes
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Target View Switcher (Role vs Operator) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-[#E5EAF1] shadow-sm text-xs">
-        <div className="flex items-center gap-2.5">
-          <span className="text-[#172B4D] font-medium">Matrix View Target:</span>
-          <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-[#E5EAF1]">
+      <Card className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-[var(--text-primary)] font-medium">Matrix View Target:</span>
+          <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-1 border border-[var(--border-default)]">
             <button
               onClick={() => setViewMode('ROLE')}
               className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
                 viewMode === 'ROLE'
-                  ? 'bg-[#2563EB] text-white shadow-sm'
-                  : 'text-[#64748B] hover:text-[#172B4D]'
+                  ? 'bg-[var(--accent-btn)] text-white shadow-sm'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               By Role ({roles.length})
@@ -242,8 +249,8 @@ export default function PermissionMatrixPage() {
               onClick={() => setViewMode('OPERATOR')}
               className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
                 viewMode === 'OPERATOR'
-                  ? 'bg-[#2563EB] text-white shadow-sm'
-                  : 'text-[#64748B] hover:text-[#172B4D]'
+                  ? 'bg-[var(--accent-btn)] text-white shadow-sm'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               By Operator ({allUsers.length})
@@ -253,25 +260,25 @@ export default function PermissionMatrixPage() {
 
         {viewMode === 'OPERATOR' && allUsers.length > 0 && (
           <div className="flex items-center gap-2">
-            <User className="w-3.5 h-3.5 text-[#2563EB]" />
-            <span className="text-[#64748B]">Select Operator:</span>
-            <select
+            <User className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+            <span className="text-[var(--text-muted)] shrink-0">Select Operator:</span>
+            <Select
               value={selectedUserId}
               onChange={(e) => handleUserSelect(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-[#E5EAF1] text-xs text-[#172B4D] font-medium focus:outline-none focus:border-[#2563EB]"
+              className="w-auto min-w-[220px] py-1.5"
             >
               {allUsers.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name} ({u.email})
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Role Switcher Tabs */}
-      <div className="flex items-center gap-2 p-1.5 rounded-xl bg-white border border-[#E5EAF1] shadow-sm overflow-x-auto text-xs">
+      <Card className="p-1.5 flex items-center gap-2 overflow-x-auto text-xs">
         {roles.map((r) => {
           const rId = r.id || r._id || '';
           const isSelected = rId === selectedRoleId;
@@ -283,8 +290,8 @@ export default function PermissionMatrixPage() {
               onClick={() => handleRoleChange(rId)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium whitespace-nowrap transition-all ${
                 isSelected
-                  ? 'bg-[#2563EB] text-white shadow-sm font-semibold'
-                  : 'text-[#64748B] hover:text-[#172B4D] hover:bg-slate-50'
+                  ? 'bg-[var(--accent-btn)] text-white shadow-sm font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
               }`}
             >
               <span>{r.name}</span>
@@ -292,7 +299,7 @@ export default function PermissionMatrixPage() {
               {r.assignedUsers && r.assignedUsers.length > 0 && (
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                    isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-[#64748B]'
+                    isSelected ? 'bg-white/20 text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
                   }`}
                 >
                   {r.assignedUsers.length}
@@ -301,14 +308,15 @@ export default function PermissionMatrixPage() {
             </button>
           );
         })}
-      </div>
+      </Card>
 
       {/* Assigned Operators Roster for Selected Role */}
-      <div className="p-3.5 rounded-xl bg-slate-50 border border-[#E5EAF1] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+      <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-[#2563EB] shrink-0" />
-          <span className="text-[#172B4D] font-medium">
-            Operators Assigned to <span className="text-[#2563EB] font-bold">{selectedRole?.name}</span> (
+          <Users className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
+          <span className="text-[var(--text-primary)] font-medium">
+            Operators Assigned to{' '}
+            <span className="text-[var(--accent-primary)] font-bold">{selectedRole?.name}</span> (
             {selectedRole?.assignedUsers?.length || 0}):
           </span>
         </div>
@@ -317,68 +325,62 @@ export default function PermissionMatrixPage() {
             selectedRole.assignedUsers.map((u) => (
               <span
                 key={u.id}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-[#E5EAF1] text-[#172B4D] text-xs shadow-xs"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-primary)] text-xs"
               >
                 <span className={`w-1.5 h-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                <span className="font-semibold text-[#172B4D]">{u.name}</span>
-                <span className="text-[10px] text-[#64748B] font-mono">({u.email})</span>
+                <span className="font-semibold text-[var(--text-primary)]">{u.name}</span>
+                <span className="text-[10px] text-[var(--text-muted)] font-mono">({u.email})</span>
               </span>
             ))
           ) : (
-            <span className="text-[#64748B] italic">No operators currently assigned to this role</span>
+            <span className="text-[var(--text-muted)] italic">
+              No operators currently assigned to this role
+            </span>
           )}
         </div>
       </div>
 
       {/* Notifications */}
-      {error && (
-        <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <ErrorBanner message={error} />}
 
       {successMsg && (
-        <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-2">
+        <div className="p-3.5 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {isSelectedAdmin && (
-        <div className="p-3 rounded-lg bg-purple-50 border border-purple-200 text-purple-800 text-xs flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-purple-600 shrink-0" />
+        <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/25 text-purple-700 dark:text-purple-300 text-xs flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
           <span>
-            The <strong className="text-purple-900">ADMIN</strong> role possesses inherent full administrative bypass across all modules. Module toggles are locked for system security integrity.
+            The <strong>ADMIN</strong> role possesses inherent full administrative bypass across all modules. Module toggles are locked for system security integrity.
           </span>
         </div>
       )}
 
       {/* Matrix Table */}
-      <div className="rounded-xl border border-[#E5EAF1] bg-white overflow-hidden shadow-sm">
-        <div className="p-4 bg-slate-50/80 border-b border-[#E5EAF1] flex items-center justify-between text-xs">
+      <DataTableContainer>
+        <div className="p-4 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#2563EB]" />
-            <span className="font-semibold text-[#172B4D]">
-              Active Profile: <span className="font-bold text-[#2563EB]">{selectedRole?.name}</span>
+            <ShieldCheck className="w-4 h-4 text-[var(--accent-primary)]" />
+            <span className="font-semibold text-[var(--text-primary)]">
+              Active Profile: <span className="font-bold text-[var(--accent-primary)]">{selectedRole?.name}</span>
             </span>
           </div>
-          <span className="text-[11px] text-[#64748B] flex items-center gap-1">
+          <span className="text-[11px] text-[var(--text-muted)] flex items-center gap-1">
             <HelpCircle className="w-3.5 h-3.5" />
             <span>Changes persist directly into MongoDB and apply without server restart</span>
           </span>
         </div>
 
         {isLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center text-[#64748B] gap-3">
-            <Loader2 className="w-8 h-8 text-[#2563EB] animate-spin" />
-            <p className="text-xs">Loading matrix configuration...</p>
-          </div>
+          <LoadingState label="Loading matrix configuration..." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="border-b border-[#E5EAF1] bg-slate-50/60 text-[#64748B] text-[10px] font-semibold uppercase tracking-wider">
+                <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] text-[10px] font-semibold uppercase tracking-wider">
                   <th className="py-3.5 px-6">System Module (Row)</th>
                   {ACTIONS.map((a) => (
                     <th key={a.key} className="py-3.5 px-6 text-center">
@@ -387,15 +389,20 @@ export default function PermissionMatrixPage() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5EAF1] text-[#172B4D]">
+              <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
                 {MODULES_SPEC.map((m) => {
-                  const modPerm = permissions[m.id] || { read: false, create: false, update: false, delete: false };
+                  const modPerm = permissions[m.id] || {
+                    read: false,
+                    create: false,
+                    update: false,
+                    delete: false,
+                  };
 
                   return (
-                    <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr key={m.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
                       <td className="py-3.5 px-6">
-                        <p className="font-semibold text-[#172B4D]">{m.label}</p>
-                        <p className="text-[11px] text-[#64748B]">{m.desc}</p>
+                        <p className="font-semibold text-[var(--text-primary)]">{m.label}</p>
+                        <p className="text-[11px] text-[var(--text-muted)]">{m.desc}</p>
                       </td>
 
                       {ACTIONS.map((a) => {
@@ -414,9 +421,13 @@ export default function PermissionMatrixPage() {
                               }
                               className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center font-bold text-xs transition-all ${
                                 isGranted
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-600 shadow-sm'
-                                  : 'bg-slate-50 border-[#E5EAF1] text-slate-300 hover:border-slate-300 hover:text-slate-400'
-                              } ${!isAdministrator || isSelectedAdmin ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:scale-105'}`}
+                                  ? 'bg-[var(--status-success-bg)] border-[var(--status-success-border)] text-[var(--status-success-text)] shadow-sm'
+                                  : 'bg-[var(--bg-subtle)] border-[var(--border-default)] text-[var(--text-muted)] hover:border-[var(--border-strong)]'
+                              } ${
+                                !isAdministrator || isSelectedAdmin
+                                  ? 'cursor-not-allowed opacity-70'
+                                  : 'cursor-pointer hover:scale-105'
+                              }`}
                             >
                               {isGranted ? '✓' : '—'}
                             </button>
@@ -430,9 +441,8 @@ export default function PermissionMatrixPage() {
             </table>
           </div>
         )}
-      </div>
+      </DataTableContainer>
 
-      {/* Confirmation Modal */}
       <Modal
         isOpen={isConfirmModalOpen}
         onClose={() => setIsConfirmModalOpen(false)}
@@ -440,38 +450,33 @@ export default function PermissionMatrixPage() {
         maxWidth="md"
       >
         <div className="space-y-4">
-          <p className="text-xs text-[#172B4D] leading-relaxed">
+          <p className="text-xs text-[var(--text-primary)] leading-relaxed">
             You are committing updated module authorization boundaries for{' '}
-            <span className="font-bold text-[#172B4D]">{selectedRole?.name}</span>.
+            <span className="font-bold text-[var(--text-primary)]">{selectedRole?.name}</span>.
             <br />
-            <span className="text-[#64748B] mt-2 block">
+            <span className="text-[var(--text-muted)] mt-2 block">
               Confirming this operation updates the MongoDB role document. All subsequent API calls made by users assigned to this role will be instantly validated against these rules.
             </span>
           </p>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E5EAF1] text-xs">
-            <button
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--border-default)] text-xs">
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => setIsConfirmModalOpen(false)}
-              className="px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#172B4D] font-medium border border-[#E5EAF1] transition-colors"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
+              isLoading={isSaving}
               onClick={handleSave}
-              disabled={isSaving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white font-semibold shadow-sm transition-all disabled:opacity-50"
             >
-              {isSaving ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Committing...</span>
-                </>
-              ) : (
-                <span>Confirm & Commit</span>
-              )}
-            </button>
+              Confirm &amp; Commit
+            </Button>
           </div>
         </div>
       </Modal>

@@ -20,11 +20,11 @@ interface AlarmChartProps {
 }
 
 const SEVERITY_CONFIG: { key: SeverityLevel; label: string; color: string }[] = [
-  { key: 'CRITICAL', label: 'Critical', color: '#DC4545' },
-  { key: 'MAJOR',    label: 'Major',    color: '#EA580C' },
-  { key: 'MINOR',    label: 'Minor',    color: '#D97706' },
-  { key: 'WARNING',  label: 'Warning',  color: '#CA8A04' },
-  { key: 'INFO',     label: 'Info',     color: '#2563EB' },
+  { key: 'CRITICAL', label: 'Critical', color: '#EF4444' },
+  { key: 'MAJOR', label: 'Major', color: '#F97316' },
+  { key: 'MINOR', label: 'Minor', color: '#F59E0B' },
+  { key: 'WARNING', label: 'Warning', color: '#EAB308' },
+  { key: 'INFO', label: 'Info', color: '#3B82F6' },
 ];
 
 interface TooltipPayload {
@@ -37,9 +37,9 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: Toolti
   if (active && payload && payload.length) {
     const item = payload[0];
     return (
-      <div className="bg-white border border-[#E5EAF1] rounded-lg px-3 py-2 shadow-md text-xs">
-        <span className="font-semibold text-[#172B4D]">{item.name}</span>
-        <span className="ml-2 text-[#64748B]">{item.value} alarms</span>
+      <div className="bg-[var(--chart-tooltip-bg)] border border-[var(--chart-tooltip-border)] rounded-lg px-3 py-2 shadow-md text-xs">
+        <span className="font-semibold text-[var(--text-primary)]">{item.name}</span>
+        <span className="ml-2 text-[var(--text-muted)]">{item.value} alarms</span>
       </div>
     );
   }
@@ -61,18 +61,18 @@ export const AlarmChart: React.FC<AlarmChartProps> = ({ distribution }) => {
   }));
 
   return (
-    <div className="p-6 rounded-xl border border-[#E5EAF1] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] h-full flex flex-col">
+    <div className="p-5 sm:p-6 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] h-full flex flex-col">
       <div className="flex items-center justify-between mb-5">
-        <h4 className="text-sm font-semibold text-[#172B4D]">Alarms by Severity</h4>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] bg-[#F8FAFC] border border-[#E5EAF1] rounded-full px-2.5 py-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB] animate-pulse" />
+        <h4 className="text-sm font-semibold text-[var(--text-primary)]">Alarms by Severity</h4>
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] bg-[var(--bg-subtle)] border border-[var(--border-default)] rounded-full px-2.5 py-1">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
           {total} Total
         </span>
       </div>
 
       {total === 0 ? (
-        <div className="flex-1 flex items-center justify-center">
-          <p className="text-sm text-[#94A3B8]">No alarm data available</p>
+        <div className="flex-1 flex items-center justify-center py-12">
+          <p className="text-xs text-[var(--text-muted)]">No alarm data available</p>
         </div>
       ) : (
         <div className="flex flex-col gap-5 flex-1">
@@ -97,32 +97,35 @@ export const AlarmChart: React.FC<AlarmChartProps> = ({ distribution }) => {
                 <Tooltip content={<CustomTooltip />} />
               </PieChart>
             </ResponsiveContainer>
-            {/* Centre label */}
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-2xl font-bold text-[#172B4D] leading-none">{total}</span>
-              <span className="text-[10px] text-[#64748B] mt-0.5 uppercase tracking-wide">Active</span>
+              <span className="text-2xl font-bold text-[var(--text-primary)] leading-none tabular-nums">
+                {total}
+              </span>
+              <span className="text-[10px] text-[var(--text-muted)] mt-1 uppercase tracking-wide">
+                Total
+              </span>
             </div>
           </div>
 
           {/* Bar Chart */}
-          <div className="h-[110px]">
+          <div className="h-[115px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={barData} barSize={18} margin={{ top: 0, right: 0, left: -28, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fontSize: 10, fill: '#94A3B8' }}
+                  tick={{ fontSize: 10, fill: 'var(--chart-tick)' }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 10, fill: '#94A3B8' }}
+                  tick={{ fontSize: 10, fill: 'var(--chart-tick)' }}
                   axisLine={false}
                   tickLine={false}
                   allowDecimals={false}
                 />
                 <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="value" radius={[3, 3, 0, 0]}>
+                <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                   {barData.map((entry, index) => (
                     <Cell key={`bar-${index}`} fill={entry.color} />
                   ))}
@@ -131,13 +134,15 @@ export const AlarmChart: React.FC<AlarmChartProps> = ({ distribution }) => {
             </ResponsiveContainer>
           </div>
 
-          {/* Legend row */}
-          <div className="flex flex-wrap gap-x-3 gap-y-1.5 pt-1 border-t border-[#F1F5F9]">
+          {/* Legend */}
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5 pt-2 border-t border-[var(--border-default)]">
             {SEVERITY_CONFIG.map((s) => (
               <div key={s.key} className="flex items-center gap-1.5 text-[11px]">
-                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
-                <span className="text-[#64748B]">{s.label}</span>
-                <span className="font-semibold text-[#172B4D]">{distribution[s.key] || 0}</span>
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
+                <span className="text-[var(--text-muted)]">{s.label}</span>
+                <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                  {distribution[s.key] || 0}
+                </span>
               </div>
             ))}
           </div>

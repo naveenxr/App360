@@ -16,7 +16,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   title,
   children,
-  maxWidth = '2xl'
+  maxWidth = '2xl',
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -40,28 +40,35 @@ export const Modal: React.FC<ModalProps> = ({
     lg: 'max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
-    '4xl': 'max-w-4xl'
+    '4xl': 'max-w-4xl',
   }[maxWidth];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142B50]/40 backdrop-blur-[2px] animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
       <div
-        className={`relative w-full ${maxWidthClass} max-h-[90vh] bg-white border border-[#E5EAF1] rounded-xl shadow-xl flex flex-col overflow-hidden text-[#172B4D]`}
+        className={`relative w-full ${maxWidthClass} max-h-[90vh] bg-[var(--bg-elevated)] border border-[var(--border-default)] rounded-xl shadow-[var(--shadow-dropdown)] flex flex-col overflow-hidden text-[var(--text-primary)]`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5EAF1] bg-[#F8FAFC]">
-          <h3 className="text-base font-semibold text-[#172B4D]">{title}</h3>
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[var(--border-default)] bg-[var(--bg-subtle)]">
+          <h3 className="text-sm sm:text-base font-semibold text-[var(--text-primary)] truncate pr-4">
+            {title}
+          </h3>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#172B4D] hover:bg-[#E2E8F0] transition-colors"
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 p-6 overflow-y-auto bg-white">{children}</div>
+        <div className="flex-1 p-5 sm:p-6 overflow-y-auto bg-[var(--bg-surface)]">{children}</div>
       </div>
     </div>
   );

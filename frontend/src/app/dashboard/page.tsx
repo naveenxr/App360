@@ -5,13 +5,15 @@ import StatCard from '../../components/dashboard/StatCard';
 import AlarmChart from '../../components/dashboard/AlarmChart';
 import IncidentTrendChart from '../../components/dashboard/IncidentTrendChart';
 import RecentAlarms from '../../components/dashboard/RecentAlarms';
+import PageHeader from '../../components/ui/PageHeader';
+import Button from '../../components/ui/Button';
 import dashboardService from '../../services/dashboardService';
 import alarmService from '../../services/alarmService';
 import { DashboardSummary } from '../../types/dashboard';
 import { Alarm } from '../../types/alarm';
 import { useSocket } from '../../context/SocketContext';
 import { SERVER_EVENTS, ROOMS } from '../../constants/socketEvents';
-import { Bell, Layers, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Bell, Layers, Sparkles, AlertTriangle, RefreshCw, LayoutDashboard } from 'lucide-react';
 
 export default function DashboardPage() {
   const { socket, subscribe, unsubscribe } = useSocket();
@@ -26,8 +28,8 @@ export default function DashboardPage() {
       MAJOR: 0,
       MINOR: 0,
       WARNING: 0,
-      INFO: 0
-    }
+      INFO: 0,
+    },
   });
 
   const [recentAlarms, setRecentAlarms] = useState<Alarm[]>([]);
@@ -38,7 +40,7 @@ export default function DashboardPage() {
     try {
       const [sumData, alarmsData] = await Promise.all([
         dashboardService.getDashboardSummary(),
-        alarmService.getAlarms({ limit: 8, status: 'ACTIVE' })
+        alarmService.getAlarms({ limit: 8, status: 'ACTIVE' }),
       ]);
       setSummary(sumData);
       setRecentAlarms(alarmsData.alarms);
@@ -69,7 +71,7 @@ export default function DashboardPage() {
 
         const nextSeverityDist = {
           ...prev.severityDistribution,
-          [sevKey]: (prev.severityDistribution[sevKey] || 0) + 1
+          [sevKey]: (prev.severityDistribution[sevKey] || 0) + 1,
         };
 
         const nextNoiseReduction =
@@ -82,7 +84,7 @@ export default function DashboardPage() {
           totalAlarms: nextTotalAlarms,
           activeAlarms: nextActiveAlarms,
           severityDistribution: nextSeverityDist,
-          noiseReductionPercent: nextNoiseReduction
+          noiseReductionPercent: nextNoiseReduction,
         };
       });
 
@@ -128,7 +130,7 @@ export default function DashboardPage() {
           ...prev,
           totalEvents: nextTotalEvents,
           openEvents: nextOpenEvents,
-          noiseReductionPercent: nextNoiseReduction
+          noiseReductionPercent: nextNoiseReduction,
         };
       });
     };
@@ -137,7 +139,7 @@ export default function DashboardPage() {
       if (updatedEvent.status && updatedEvent.status !== 'OPEN') {
         setSummary((prev) => ({
           ...prev,
-          openEvents: Math.max(0, prev.openEvents - 1)
+          openEvents: Math.max(0, prev.openEvents - 1),
         }));
       }
     };
@@ -162,7 +164,6 @@ export default function DashboardPage() {
     loadData();
   };
 
-  // Compute proportional sparklines from live metrics
   const sparklines = useMemo(() => {
     const scaleSeries = (current: number, ratios: number[]) =>
       ratios.map((r) => Math.max(0, Math.round(current * r)));
@@ -178,26 +179,23 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner / Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5EAF1]">
-        <div>
-          <h1 className="text-xl font-bold text-[#142B50] tracking-tight">NOC Command Dashboard</h1>
-          <p className="text-xs text-[#64748B] mt-0.5">
-            Real-time multi-source network telemetry, alarm storm suppression and incident correlation
-          </p>
-        </div>
+      <PageHeader
+        title="NOC Command Dashboard"
+        description="Real-time multi-source network telemetry, alarm storm suppression and incident correlation"
+        icon={<LayoutDashboard className="w-4 h-4" />}
+        actions={
+          <Button
+            variant="secondary"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
+          >
+            {isRefreshing ? 'Refreshing...' : 'Refresh Telemetry'}
+          </Button>
+        }
+      />
 
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8FAFC] text-[#172B4D] border border-[#E5EAF1] shadow-sm hover:border-[#CBD5E1] transition-all disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#2563EB]' : 'text-[#64748B]'}`} />
-          <span>{isRefreshing ? 'Refreshing...' : 'Refresh Telemetry'}</span>
-        </button>
-      </div>
-
-      {/* Row 1: Metric Cards Grid with Mini Sparklines */}
+      {/* Row 1: KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Total Ingested Alarms"
@@ -222,7 +220,7 @@ export default function DashboardPage() {
           value={`${summary.noiseReductionPercent}%`}
           subtitle="5-min window coalesced"
           trendData={sparklines.noise}
-          icon={<Sparkles className="w-5 h-5 text-[#16A36A]" />}
+          icon={<Sparkles className="w-5 h-5" />}
           variant="success"
         />
 
@@ -236,7 +234,7 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* Row 2: Severity Breakdown Donut+Bar (5/12) + Telemetry Ingestion Trend AreaChart (7/12) */}
+      {/* Row 2: Severity Distribution + Ingestion Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5">
           <AlarmChart distribution={summary.severityDistribution} />
@@ -252,7 +250,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Row 3: Live Ingested Alarms Stream */}
+      {/* Row 3: Live Alarms Stream */}
       <RecentAlarms alarms={recentAlarms} isLoading={isLoading} />
     </div>
   );

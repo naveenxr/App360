@@ -48,12 +48,12 @@ interface CachedData {
 const CACHE_TTL_MS = 15000;
 
 const SEVERITY_COLORS: Record<string, string> = {
-  CRITICAL: 'bg-[#FEF2F2] text-[#DC4545] border-[#FECACA]',
-  MAJOR: 'bg-[#FFF7ED] text-[#EA580C] border-[#FED7AA]',
-  MINOR: 'bg-[#FFFBEB] text-[#D97706] border-[#FDE68A]',
-  WARNING: 'bg-[#FEFCE8] text-[#CA8A04] border-[#FEF08A]',
-  INFO: 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]',
-  CLEAR: 'bg-[#ECFDF5] text-[#16A36A] border-[#A7F3D0]',
+  CRITICAL: 'bg-[var(--status-critical-bg)] text-[var(--status-critical-text)] border-[var(--status-critical-border)]',
+  MAJOR: 'bg-[var(--status-major-bg)] text-[var(--status-major-text)] border-[var(--status-major-border)]',
+  MINOR: 'bg-[var(--status-minor-bg)] text-[var(--status-minor-text)] border-[var(--status-minor-border)]',
+  WARNING: 'bg-[var(--status-warning-bg)] text-[var(--status-warning-text)] border-[var(--status-warning-border)]',
+  INFO: 'bg-[var(--status-info-bg)] text-[var(--status-info-text)] border-[var(--status-info-border)]',
+  CLEAR: 'bg-[var(--status-success-bg)] text-[var(--status-success-text)] border-[var(--status-success-border)]',
 };
 
 export const GlobalSearch: React.FC = () => {
@@ -93,7 +93,7 @@ export const GlobalSearch: React.FC = () => {
       ...(canReadRoles ? [{ id: 'nav-roles', category: 'Pages' as const, title: 'Dynamic Roles', subtitle: 'Role definitions & access profiles', href: '/dashboard/roles' }] : []),
       ...(canReadRoles ? [{ id: 'nav-perms', category: 'Pages' as const, title: 'Permission Matrix', subtitle: '9-module RBAC matrix', href: '/dashboard/permissions' }] : []),
       ...(canReadAudit ? [{ id: 'nav-audit', category: 'Pages' as const, title: 'Audit Trail', subtitle: 'Compliance & administration logs', href: '/dashboard/audit-logs' }] : []),
-      { id: 'nav-settings', category: 'Pages', title: 'System Settings', subtitle: 'Operator profile & RBAC configuration', href: '/settings' },
+      { id: 'nav-settings', category: 'Pages', title: 'System Settings', subtitle: 'Operator profile, theme & RBAC configuration', href: '/settings' },
     ];
     return pages;
   }, [canReadUsers, canReadRoles, canReadAudit]);
@@ -130,7 +130,6 @@ export const GlobalSearch: React.FC = () => {
     }
   }, [data.fetchedAt, canReadUsers]);
 
-  // Ctrl+K / Cmd+K shortcut & click outside handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -278,8 +277,8 @@ export const GlobalSearch: React.FC = () => {
           subtitle: `${u.email} • ${roleName}`,
           badge: u.isActive ? 'ACTIVE' : 'DISABLED',
           badgeColor: u.isActive
-            ? 'bg-[#ECFDF5] text-[#16A36A] border-[#A7F3D0]'
-            : 'bg-[#F1F5F9] text-[#64748B] border-[#E5EAF1]',
+            ? 'bg-[var(--status-success-bg)] text-[var(--status-success-text)] border-[var(--status-success-border)]'
+            : 'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)] border-[var(--status-neutral-border)]',
           href: `/dashboard/users/${uid}`,
         };
       });
@@ -333,24 +332,24 @@ export const GlobalSearch: React.FC = () => {
   const getCategoryIcon = (category: ResultCategory) => {
     switch (category) {
       case 'Sites':
-        return <MapPin className="w-3.5 h-3.5 text-[#2563EB]" />;
+        return <MapPin className="w-3.5 h-3.5 text-[var(--accent-primary)]" />;
       case 'Devices':
-        return <Server className="w-3.5 h-3.5 text-[#0284C7]" />;
+        return <Server className="w-3.5 h-3.5 text-sky-500" />;
       case 'Alarms':
-        return <Bell className="w-3.5 h-3.5 text-[#DC4545]" />;
+        return <Bell className="w-3.5 h-3.5 text-[var(--status-critical-text)]" />;
       case 'Incidents':
-        return <Layers className="w-3.5 h-3.5 text-[#D97706]" />;
+        return <Layers className="w-3.5 h-3.5 text-[var(--status-minor-text)]" />;
       case 'Users':
-        return <Users className="w-3.5 h-3.5 text-[#16A36A]" />;
+        return <Users className="w-3.5 h-3.5 text-[var(--status-success-text)]" />;
       default:
-        return <Compass className="w-3.5 h-3.5 text-[#64748B]" />;
+        return <Compass className="w-3.5 h-3.5 text-[var(--text-muted)]" />;
     }
   };
 
   return (
-    <div ref={containerRef} className="hidden lg:flex items-center flex-1 max-w-md mx-8 relative">
+    <div ref={containerRef} className="hidden md:flex items-center flex-1 max-w-md mx-4 lg:mx-6 relative">
       <div className="relative w-full">
-        <Search className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           ref={inputRef}
           type="text"
@@ -364,13 +363,13 @@ export const GlobalSearch: React.FC = () => {
             if (!isOpen) setIsOpen(true);
           }}
           onKeyDown={handleInputKeyDown}
-          placeholder="Search alarms, telemetry, sites or devices..."
+          placeholder="Search alarms, sites, devices, incidents..."
           aria-label="Global search"
-          className="w-full pl-9 pr-16 py-1.5 rounded-lg bg-[#F7F9FC] border border-[#E5EAF1] text-xs text-[#172B4D] placeholder-[#94A3B8] focus:outline-none focus:border-[#2563EB] focus:bg-white focus:ring-2 focus:ring-[#2563EB]/10 transition-all"
+          className="w-full pl-9 pr-16 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:ring-2 focus:ring-[var(--accent-primary)]/15 transition-all"
         />
 
         <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
-          {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB]" />}
+          {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-primary)]" />}
           {query ? (
             <button
               type="button"
@@ -378,13 +377,13 @@ export const GlobalSearch: React.FC = () => {
                 setQuery('');
                 inputRef.current?.focus();
               }}
-              className="p-0.5 rounded text-[#94A3B8] hover:text-[#172B4D] hover:bg-[#E2E8F0]/60 transition-colors"
+              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
               title="Clear search"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-[#64748B] bg-white border border-[#E5EAF1] rounded shadow-[0_1px_0_rgba(0,0,0,0.04)]">
+            <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)] bg-[var(--bg-surface)] border border-[var(--border-default)] rounded">
               Ctrl K
             </kbd>
           )}
@@ -393,17 +392,19 @@ export const GlobalSearch: React.FC = () => {
 
       {/* Results Dropdown */}
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-[#E5EAF1] rounded-xl shadow-[0_12px_28px_-4px_rgba(20,43,80,0.14)] overflow-hidden z-50">
-          <div className="px-3.5 py-2 bg-[#F8FAFC] border-b border-[#E5EAF1] flex items-center justify-between text-[11px] text-[#64748B]">
+        <div className="absolute left-0 right-0 top-full mt-2 bg-[var(--bg-elevated)] border border-[var(--border-default)] rounded-xl shadow-[var(--shadow-dropdown)] overflow-hidden z-50">
+          <div className="px-3.5 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span>{query.trim() ? `Results for "${query.trim()}"` : 'Quick Navigation'}</span>
-            <span className="text-[10px] text-[#94A3B8]">↑↓ navigate • ↵ select • esc close</span>
+            <span className="text-[10px] hidden sm:inline">↑↓ navigate • ↵ select • esc close</span>
           </div>
 
-          <div className="max-h-96 overflow-y-auto divide-y divide-[#F1F5F9]">
+          <div className="max-h-96 overflow-y-auto divide-y divide-[var(--border-default)]">
             {results.length === 0 ? (
               <div className="px-4 py-8 text-center">
-                <p className="text-xs font-medium text-[#475569]">No matching alarms, sites, devices or pages found</p>
-                <p className="text-[11px] text-[#94A3B8] mt-1">
+                <p className="text-xs font-medium text-[var(--text-secondary)]">
+                  No matching alarms, sites, devices or pages found
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)] mt-1">
                   Try searching a site ID, device name, IP address, severity, or module name
                 </p>
               </div>
@@ -417,19 +418,23 @@ export const GlobalSearch: React.FC = () => {
                     onMouseEnter={() => setActiveIndex(idx)}
                     onClick={() => handleSelect(item)}
                     className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
-                      isSelected ? 'bg-[#EFF6FF]' : 'hover:bg-[#F8FAFC]'
+                      isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-7 h-7 rounded-lg bg-[#F8FAFC] border border-[#E5EAF1] flex items-center justify-center shrink-0">
+                      <div className="w-7 h-7 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] flex items-center justify-center shrink-0">
                         {getCategoryIcon(item.category)}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-[#172B4D] truncate">{item.title}</span>
-                          <span className="text-[10px] text-[#94A3B8] font-medium shrink-0">{item.category}</span>
+                          <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                            {item.title}
+                          </span>
+                          <span className="text-[10px] text-[var(--text-muted)] font-medium shrink-0">
+                            {item.category}
+                          </span>
                         </div>
-                        <p className="text-[11px] text-[#64748B] truncate mt-0.5">{item.subtitle}</p>
+                        <p className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">{item.subtitle}</p>
                       </div>
                     </div>
 
@@ -437,7 +442,8 @@ export const GlobalSearch: React.FC = () => {
                       {item.badge && (
                         <span
                           className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                            item.badgeColor || 'bg-[#F1F5F9] text-[#475569] border-[#E5EAF1]'
+                            item.badgeColor ||
+                            'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)] border-[var(--status-neutral-border)]'
                           }`}
                         >
                           {item.badge}
@@ -445,7 +451,7 @@ export const GlobalSearch: React.FC = () => {
                       )}
                       <ArrowRight
                         className={`w-3.5 h-3.5 transition-colors ${
-                          isSelected ? 'text-[#2563EB]' : 'text-[#CBD5E1]'
+                          isSelected ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
                         }`}
                       />
                     </div>
@@ -461,4 +467,3 @@ export const GlobalSearch: React.FC = () => {
 };
 
 export default GlobalSearch;
-

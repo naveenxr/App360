@@ -4,17 +4,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import apiClient from '../../services/api';
 import { IngestionLog, TriggerIngestionResponse } from '../../types/source';
 import EmptyState from '../../components/common/EmptyState';
+import Badge from '../../components/common/Badge';
+import PageHeader from '../../components/ui/PageHeader';
+import Button from '../../components/ui/Button';
+import { DataTableContainer } from '../../components/ui/DataTable';
+import { LoadingState, ErrorBanner } from '../../components/ui/StatusStates';
 import { useAuth } from '../../context/AuthContext';
-import {
-  Radio,
-  Play,
-  CheckCircle2,
-  AlertTriangle,
-  History,
-  ArrowRight,
-  Loader2,
-  RefreshCw
-} from 'lucide-react';
+import { Radio, Play, CheckCircle2, History, ArrowRight, RefreshCw } from 'lucide-react';
 
 export default function ApiSourcesPage() {
   const { hasPermission } = useAuth();
@@ -67,108 +63,84 @@ export default function ApiSourcesPage() {
       name: 'Legacy SolarWinds Ingestion',
       endpoint: '/api/mock/source-a/alarms',
       description: 'Flat vendor schema with location_code, node, level, and ISO event_time',
-      format: 'JSON (Flat fields)'
+      format: 'JSON (Flat fields)',
     },
     {
       id: 'SOURCE_B',
       name: 'OpenNMS Incident Bus',
       endpoint: '/api/mock/source-b/incidents',
       description: 'Nested incident object with priority codes, host ref, and UTC log_time',
-      format: 'JSON (Nested Object)'
+      format: 'JSON (Nested Object)',
     },
     {
       id: 'SOURCE_C',
       name: 'Custom Cloud Agent Stream',
       endpoint: '/api/mock/source-c/events',
       description: 'Telemetry stream with nested asset info and epoch timestamp in milliseconds',
-      format: 'JSON (Epoch Milliseconds)'
-    }
+      format: 'JSON (Epoch Milliseconds)',
+    },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5EAF1]">
-        <div>
-          <h1 className="text-xl font-bold text-[#142B50] tracking-tight flex items-center gap-2">
-            <Radio className="w-5 h-5 text-[#2563EB]" />
-            <span>Multi-Source Telemetry Ingestion</span>
-          </h1>
-          <p className="text-xs text-[#64748B] mt-0.5">
-            Heterogeneous API adapters, lossless raw wire payload preservation and background automated ingestion
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={fetchLogs}
-            disabled={isLoading}
-            className="p-2 rounded-lg bg-white hover:bg-[#F8FAFC] text-[#64748B] hover:text-[#172B4D] border border-[#E5EAF1] shadow-sm transition-colors"
-            title="Refresh Ingestion Audit Logs"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#2563EB]' : 'text-[#64748B]'}`} />
-          </button>
-
-          {canTriggerIngestion && (
-            <button
-              onClick={handleTriggerIngestion}
-              disabled={isTriggering}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm transition-all disabled:opacity-50"
+      <PageHeader
+        title="Multi-Source Telemetry Ingestion"
+        description="Heterogeneous API adapters, lossless raw wire payload preservation and background automated ingestion"
+        icon={<Radio className="w-4 h-4" />}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              onClick={fetchLogs}
+              disabled={isLoading}
+              leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
             >
-              {isTriggering ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Polling All Sources...</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>Trigger Ingestion Batch</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
+              Refresh
+            </Button>
 
-      {/* Trigger Results Feedback Banner */}
-      {triggerError && (
-        <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC4545] text-xs flex items-center gap-3">
-          <AlertTriangle className="w-5 h-5 shrink-0 text-[#DC4545]" />
-          <div>
-            <p className="font-semibold">Ingestion Cycle Failed</p>
-            <p className="text-[11px] text-[#B91C1C]">{triggerError}</p>
-          </div>
-        </div>
-      )}
+            {canTriggerIngestion && (
+              <Button
+                variant="primary"
+                onClick={handleTriggerIngestion}
+                isLoading={isTriggering}
+                leftIcon={<Play className="w-3.5 h-3.5 fill-current" />}
+              >
+                {isTriggering ? 'Polling Sources...' : 'Trigger Ingestion Batch'}
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {triggerError && <ErrorBanner title="Ingestion Cycle Failed" message={triggerError} />}
 
       {lastBatchResult && (
-        <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-xs shadow-sm">
-          <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-[#A7F3D0]">
+        <div className="p-4 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-[var(--status-success-border)]">
             <div className="flex items-center gap-2 font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-[#16A36A]" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Batch Completed: [{lastBatchResult.batchId}]</span>
             </div>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-white text-[#16A36A] font-mono border border-[#A7F3D0] font-semibold">
+            <span className="text-[11px] px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--status-success-text)] font-mono border border-[var(--status-success-border)] font-semibold">
               Status: {lastBatchResult.status} ({lastBatchResult.durationMs}ms)
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-            <div className="p-2.5 rounded-lg bg-white border border-[#A7F3D0]">
-              <p className="text-[#64748B] text-[10px] font-medium">Fetched Wire Items</p>
-              <p className="font-bold text-[#172B4D] text-base">{lastBatchResult.totalFetched}</p>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--status-success-border)]">
+              <p className="text-[var(--text-muted)] text-[10px] font-medium">Fetched Wire Items</p>
+              <p className="font-bold text-[var(--text-primary)] text-base">{lastBatchResult.totalFetched}</p>
             </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#A7F3D0]">
-              <p className="text-[#64748B] text-[10px] font-medium">Normalized (New)</p>
-              <p className="font-bold text-[#16A36A] text-base">{lastBatchResult.totalNormalized}</p>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--status-success-border)]">
+              <p className="text-[var(--text-muted)] text-[10px] font-medium">Normalized (New)</p>
+              <p className="font-bold text-[var(--status-success-text)] text-base">{lastBatchResult.totalNormalized}</p>
             </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#A7F3D0]">
-              <p className="text-[#64748B] text-[10px] font-medium">Duplicates Suppressed</p>
-              <p className="font-bold text-[#2563EB] text-base">{lastBatchResult.totalDuplicates}</p>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--status-success-border)]">
+              <p className="text-[var(--text-muted)] text-[10px] font-medium">Duplicates Suppressed</p>
+              <p className="font-bold text-[var(--accent-primary)] text-base">{lastBatchResult.totalDuplicates}</p>
             </div>
-            <div className="p-2.5 rounded-lg bg-white border border-[#A7F3D0]">
-              <p className="text-[#64748B] text-[10px] font-medium">Failed Items</p>
-              <p className="font-bold text-[#DC4545] text-base">{lastBatchResult.totalFailed}</p>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--status-success-border)]">
+              <p className="text-[var(--text-muted)] text-[10px] font-medium">Failed Items</p>
+              <p className="font-bold text-[var(--status-critical-text)] text-base">{lastBatchResult.totalFailed}</p>
             </div>
           </div>
         </div>
@@ -179,25 +151,25 @@ export default function ApiSourcesPage() {
         {sources.map((s) => (
           <div
             key={s.id}
-            className="p-5 rounded-xl border border-[#E5EAF1] bg-white flex flex-col justify-between shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-cardHover transition-all"
+            className="p-5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col justify-between shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all"
           >
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] font-bold">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border border-[var(--accent-soft-border)] font-bold">
                   {s.id}
                 </span>
-                <span className="flex items-center gap-1.5 text-[11px] text-[#16A36A] font-medium">
-                  <span className="w-2 h-2 rounded-full bg-[#16A36A]" />
+                <span className="flex items-center gap-1.5 text-[11px] text-[var(--status-success-text)] font-medium">
+                  <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
                   <span>Online</span>
                 </span>
               </div>
-              <h4 className="text-sm font-semibold text-[#172B4D] mb-1">{s.name}</h4>
-              <p className="text-xs text-[#64748B] leading-relaxed mb-4">{s.description}</p>
+              <h4 className="text-sm font-semibold text-[var(--text-primary)] mb-1">{s.name}</h4>
+              <p className="text-xs text-[var(--text-muted)] leading-relaxed mb-4">{s.description}</p>
             </div>
 
-            <div className="pt-3 border-t border-[#E5EAF1] text-[11px] text-[#64748B] flex items-center justify-between">
-              <span className="font-mono text-[#64748B]">{s.format}</span>
-              <span className="text-[#2563EB] flex items-center gap-1 font-mono text-[10px] font-semibold">
+            <div className="pt-3 border-t border-[var(--border-default)] text-[11px] text-[var(--text-muted)] flex items-center justify-between">
+              <span className="font-mono">{s.format}</span>
+              <span className="text-[var(--accent-primary)] flex items-center gap-1 font-mono text-[10px] font-semibold">
                 <span>REST</span>
                 <ArrowRight className="w-3 h-3" />
               </span>
@@ -207,20 +179,17 @@ export default function ApiSourcesPage() {
       </div>
 
       {/* Ingestion Audit Trail */}
-      <div className="rounded-xl border border-[#E5EAF1] bg-white overflow-hidden shadow-sm">
-        <div className="px-6 py-4 border-b border-[#E5EAF1] bg-[#F8FAFC] flex items-center justify-between">
+      <DataTableContainer>
+        <div className="px-5 py-4 border-b border-[var(--border-default)] bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-[#2563EB]" />
-            <h3 className="text-sm font-semibold text-[#172B4D]">Ingestion Audit Execution Logs</h3>
+            <History className="w-4 h-4 text-[var(--accent-primary)]" />
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Ingestion Audit Execution Logs</h3>
           </div>
-          <span className="text-xs text-[#64748B]">Persistent Vault (`ingestion_logs`)</span>
+          <span className="text-xs text-[var(--text-muted)] hidden sm:inline">Persistent Vault (ingestion_logs)</span>
         </div>
 
         {isLoading ? (
-          <div className="p-12 flex justify-center items-center text-[#64748B]">
-            <Loader2 className="w-6 h-6 animate-spin text-[#2563EB] mr-2" />
-            <span className="text-xs">Loading batch records...</span>
-          </div>
+          <LoadingState label="Loading batch records..." className="py-12" />
         ) : logs.length === 0 ? (
           <div className="p-8">
             <EmptyState
@@ -230,8 +199,8 @@ export default function ApiSourcesPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-sans">
-              <thead className="bg-[#F8FAFC] text-[11px] uppercase tracking-wider text-[#64748B] font-semibold border-b border-[#E5EAF1]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[var(--bg-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
                 <tr>
                   <th className="py-3 px-4">Batch ID</th>
                   <th className="py-3 px-4">Triggered By</th>
@@ -241,39 +210,27 @@ export default function ApiSourcesPage() {
                   <th className="py-3 px-4">Timestamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5EAF1] font-mono text-[#172B4D]">
+              <tbody className="divide-y divide-[var(--border-default)] font-mono text-[var(--text-primary)]">
                 {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#F8FAFC] transition-colors">
-                    <td className="py-2.5 px-4 font-semibold text-[#172B4D]">{log.batchId}</td>
+                  <tr key={log.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    <td className="py-2.5 px-4 font-semibold whitespace-nowrap">{log.batchId}</td>
                     <td className="py-2.5 px-4 font-sans text-xs">
-                      <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] border border-[#E2E8F0]">
+                      <span className="px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-default)]">
                         {log.triggeredBy}
                       </span>
                     </td>
                     <td className="py-2.5 px-4 font-sans">
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
-                          log.status === 'SUCCESS'
-                            ? 'bg-[#ECFDF5] text-[#16A36A] border border-[#A7F3D0]'
-                            : log.status === 'PARTIAL'
-                            ? 'bg-[#FFFBEB] text-[#D97706] border border-[#FDE68A]'
-                            : 'bg-[#FEF2F2] text-[#DC4545] border border-[#FECACA]'
-                        }`}
-                      >
-                        {log.status}
-                      </span>
+                      <Badge variant="status" status={log.status === 'SUCCESS' ? 'ONLINE' : log.status} />
                     </td>
-                    <td className="py-2.5 px-4 font-sans text-xs">
-                      <span className="text-[#16A36A] font-semibold">+{log.totalNormalized} new</span>
-                      <span className="text-[#94A3B8] mx-1.5">|</span>
-                      <span className="text-[#2563EB]">{log.totalDuplicates} dup</span>
-                      <span className="text-[#94A3B8] mx-1.5">|</span>
-                      <span className="text-[#64748B]">{log.totalFetched} wire</span>
+                    <td className="py-2.5 px-4 font-sans text-xs whitespace-nowrap">
+                      <span className="text-[var(--status-success-text)] font-semibold">+{log.totalNormalized} new</span>
+                      <span className="text-[var(--text-muted)] mx-1.5">|</span>
+                      <span className="text-[var(--accent-primary)]">{log.totalDuplicates} dup</span>
+                      <span className="text-[var(--text-muted)] mx-1.5">|</span>
+                      <span className="text-[var(--text-muted)]">{log.totalFetched} wire</span>
                     </td>
-                    <td className="py-2.5 px-4 text-[#64748B] text-xs">
-                      {log.durationMs}ms
-                    </td>
-                    <td className="py-2.5 px-4 text-[#64748B] text-[11px]">
+                    <td className="py-2.5 px-4 text-[var(--text-muted)] text-xs">{log.durationMs}ms</td>
+                    <td className="py-2.5 px-4 text-[var(--text-muted)] text-[11px] whitespace-nowrap">
                       {new Date(log.startedAt).toLocaleString()}
                     </td>
                   </tr>
@@ -282,7 +239,7 @@ export default function ApiSourcesPage() {
             </table>
           </div>
         )}
-      </div>
+      </DataTableContainer>
     </div>
   );
 }

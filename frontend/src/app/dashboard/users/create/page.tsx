@@ -6,7 +6,11 @@ import Link from 'next/link';
 import userService from '../../../../services/userService';
 import roleService from '../../../../services/roleService';
 import { Role } from '../../../../types/rbac';
-import { UserPlus, ArrowLeft, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
+import Card from '../../../../components/ui/Card';
+import Button from '../../../../components/ui/Button';
+import { FieldLabel, Input, Select } from '../../../../components/ui/FormControls';
+import { ErrorBanner } from '../../../../components/ui/StatusStates';
+import { UserPlus, ArrowLeft, ShieldCheck } from 'lucide-react';
 
 export default function CreateUserPage() {
   const router = useRouter();
@@ -61,7 +65,7 @@ export default function CreateUserPage() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
-        roleId
+        roleId,
       });
       router.push('/dashboard/users');
     } catch (err: unknown) {
@@ -76,136 +80,116 @@ export default function CreateUserPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* Back button */}
       <div>
         <Link
           href="/dashboard/users"
-          className="inline-flex items-center gap-1.5 text-xs text-[#64748B] hover:text-[#172B4D] font-medium transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] font-medium transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to User Directory</span>
         </Link>
       </div>
 
-      {/* Card Form */}
-      <div className="rounded-xl border border-[#E5EAF1] bg-white p-6 shadow-sm">
-        <div className="flex items-center gap-3 pb-4 mb-6 border-b border-[#E5EAF1]">
-          <div className="w-9 h-9 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center text-[#2563EB]">
+      <Card padded>
+        <div className="flex items-center gap-3 pb-4 mb-6 border-b border-[var(--border-default)]">
+          <div className="w-9 h-9 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] flex items-center justify-center text-[var(--accent-primary)] shrink-0">
             <UserPlus className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#142B50]">Provision New User</h2>
-            <p className="text-xs text-[#64748B]">
+            <h2 className="text-base font-bold text-[var(--text-primary)]">Provision New User</h2>
+            <p className="text-xs text-[var(--text-muted)]">
               Create a new authenticated operator account and assign enterprise module permissions
             </p>
           </div>
         </div>
 
-        {error && (
-          <div className="mb-6 p-3.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#DC4545] text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-[#DC4545]" />
-            <span>{error}</span>
-          </div>
-        )}
+        {error && <ErrorBanner message={error} className="mb-6" />}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* Full Name */}
           <div>
-            <label className="block text-[#172B4D] font-semibold mb-1.5">Full Name *</label>
-            <input
+            <FieldLabel>Full Name *</FieldLabel>
+            <Input
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Maya Lin"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E5EAF1] text-[#172B4D] focus:outline-none focus:border-[#2563EB] focus:bg-white focus:ring-1 focus:ring-[#2563EB] transition-all placeholder-[#94A3B8]"
+              className="py-2.5"
             />
           </div>
 
-          {/* Email */}
           <div>
-            <label className="block text-[#172B4D] font-semibold mb-1.5">Email Address *</label>
-            <input
+            <FieldLabel>Email Address *</FieldLabel>
+            <Input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="operator@app360.internal"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E5EAF1] text-[#172B4D] focus:outline-none focus:border-[#2563EB] focus:bg-white focus:ring-1 focus:ring-[#2563EB] transition-all placeholder-[#94A3B8] font-mono"
+              className="py-2.5 font-mono"
             />
           </div>
 
-          {/* Initial Password */}
           <div>
-            <label className="block text-[#172B4D] font-semibold mb-1.5">Initial Password * (min 6 characters)</label>
-            <input
+            <FieldLabel>Initial Password * (min 6 characters)</FieldLabel>
+            <Input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E5EAF1] text-[#172B4D] focus:outline-none focus:border-[#2563EB] focus:bg-white focus:ring-1 focus:ring-[#2563EB] transition-all placeholder-[#94A3B8]"
+              className="py-2.5"
             />
           </div>
 
-          {/* Role Select */}
           <div>
-            <label className="block text-[#172B4D] font-semibold mb-1.5 flex items-center justify-between">
-              <span>Assigned RBAC Role *</span>
-              <span className="text-[#64748B] text-[11px] font-normal">Enforces dynamic module access</span>
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
+                Assigned RBAC Role *
+              </label>
+              <span className="text-[var(--text-muted)] text-[11px]">
+                Enforces dynamic module access
+              </span>
+            </div>
             {isLoadingRoles ? (
-              <div className="py-2 text-[#94A3B8]">Loading roles...</div>
+              <div className="py-2 text-[var(--text-muted)]">Loading roles...</div>
             ) : (
-              <select
+              <Select
                 value={roleId}
                 onChange={(e) => setRoleId(e.target.value)}
                 required
-                className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E5EAF1] text-[#172B4D] focus:outline-none focus:border-[#2563EB] focus:bg-white"
+                className="py-2.5"
               >
                 {roles.map((r) => (
                   <option key={r.id || r._id} value={r.id || r._id}>
                     {r.name} — {r.description || 'Custom Enterprise Role'}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
 
-          {/* Security Notice */}
-          <div className="p-3.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E40AF] text-[11px] flex items-start gap-2.5 mt-4">
-            <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-[var(--text-secondary)] text-[11px] flex items-start gap-2.5 mt-4">
+            <ShieldCheck className="w-4 h-4 text-[var(--accent-primary)] shrink-0 mt-0.5" />
             <p>
               Passphrases are salted with 12 bcrypt rounds and stored as non-reversible cryptographic hashes.
               Credentials will be validated upon console authentication.
             </p>
           </div>
 
-          {/* Submit Actions */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E5EAF1]">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--border-default)]">
             <Link
               href="/dashboard/users"
-              className="px-4 py-2 rounded-lg bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#172B4D] font-medium transition-colors"
+              className="px-4 py-2 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-default)] font-medium transition-colors"
             >
               Cancel
             </Link>
-            <button
-              type="submit"
-              disabled={isSubmitting || isLoadingRoles}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold shadow-sm transition-all disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Provisioning...</span>
-                </>
-              ) : (
-                <span>Create User</span>
-              )}
-            </button>
+            <Button type="submit" variant="primary" size="md" isLoading={isSubmitting} disabled={isLoadingRoles}>
+              Create User
+            </Button>
           </div>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

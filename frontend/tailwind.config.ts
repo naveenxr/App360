@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: "class",
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,8 +10,30 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "var(--background)",
-        foreground: "var(--foreground)",
+        background: "var(--bg-canvas)",
+        foreground: "var(--text-primary)",
+        surface: {
+          canvas: "var(--bg-canvas)",
+          DEFAULT: "var(--bg-surface)",
+          subtle: "var(--bg-subtle)",
+          elevated: "var(--bg-elevated)",
+          hover: "var(--bg-hover)",
+        },
+        border: {
+          DEFAULT: "var(--border-default)",
+          strong: "var(--border-strong)",
+        },
+        ink: {
+          primary: "var(--text-primary)",
+          secondary: "var(--text-secondary)",
+          muted: "var(--text-muted)",
+        },
+        accent: {
+          DEFAULT: "var(--accent-primary)",
+          secondary: "var(--accent-secondary)",
+          hover: "var(--accent-hover)",
+          soft: "var(--accent-soft)",
+        },
         catalyst: {
           blue: "#2563EB",
           blueHover: "#1D4ED8",
@@ -18,13 +41,13 @@ const config: Config = {
           navy: "#142B50",
           navyDark: "#0B1930",
           navyLight: "#1D3B68",
-          text: "#172B4D",
-          textLight: "#42526E",
-          muted: "#64748B",
-          bg: "#F7F9FC",
-          surface: "#FFFFFF",
-          border: "#E5EAF1",
-          borderHover: "#CBD5E1",
+          text: "var(--text-primary)",
+          textLight: "var(--text-secondary)",
+          muted: "var(--text-muted)",
+          bg: "var(--bg-canvas)",
+          surface: "var(--bg-surface)",
+          border: "var(--border-default)",
+          borderHover: "var(--border-strong)",
           success: "#16A36A",
           successLight: "#ECFDF5",
           warning: "#D99A21",
@@ -41,17 +64,17 @@ const config: Config = {
           "Inter",
           "-apple-system",
           "BlinkMacSystemFont",
-          '\"Segoe UI\"',
+          '"Segoe UI"',
           "Roboto",
-          '\"Helvetica Neue\"',
+          '"Helvetica Neue"',
           "Arial",
           "sans-serif",
         ],
       },
       boxShadow: {
-        card: "0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03)",
-        cardHover: "0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.04)",
-        dropdown: "0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04)",
+        card: "var(--shadow-card)",
+        cardHover: "var(--shadow-card-hover)",
+        dropdown: "var(--shadow-dropdown)",
       },
       borderRadius: {
         sm: "6px",

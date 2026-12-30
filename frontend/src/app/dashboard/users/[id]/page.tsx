@@ -7,7 +7,11 @@ import userService from '../../../../services/userService';
 import roleService from '../../../../services/roleService';
 import { ManagedUser, Role } from '../../../../types/rbac';
 import { useAuth } from '../../../../context/AuthContext';
-import { ArrowLeft, Loader2, AlertCircle, CheckCircle2, Power, PowerOff } from 'lucide-react';
+import Card from '../../../../components/ui/Card';
+import Button from '../../../../components/ui/Button';
+import { FieldLabel, Input, Select } from '../../../../components/ui/FormControls';
+import { LoadingState, ErrorBanner } from '../../../../components/ui/StatusStates';
+import { ArrowLeft, CheckCircle2, Power, PowerOff } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +39,7 @@ export default function EditUserPage() {
       try {
         const [userData, rolesList] = await Promise.all([
           userService.getUserById(id),
-          roleService.getRoles()
+          roleService.getRoles(),
         ]);
         setUser(userData);
         setRoles(rolesList);
@@ -79,7 +83,7 @@ export default function EditUserPage() {
       const payload: { name: string; email: string; roleId: string; password?: string } = {
         name: name.trim(),
         email: email.trim().toLowerCase(),
-        roleId
+        roleId,
       };
       if (newPassword) {
         payload.password = newPassword;
@@ -120,25 +124,20 @@ export default function EditUserPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="py-24 flex flex-col items-center justify-center text-[#64748B] gap-3">
-        <Loader2 className="w-8 h-8 text-[#2563EB] animate-spin" />
-        <p className="text-xs">Loading user record...</p>
-      </div>
-    );
+    return <LoadingState label="Loading user record..." className="py-24" />;
   }
 
   if (!user) {
     return (
-      <div className="max-w-2xl mx-auto p-8 rounded-xl bg-white border border-[#E5EAF1] shadow-sm text-center space-y-4">
-        <p className="text-sm font-medium text-[#172B4D]">User record not found.</p>
+      <Card padded className="max-w-2xl mx-auto text-center space-y-4">
+        <p className="text-sm font-medium text-[var(--text-primary)]">User record not found.</p>
         <Link
           href="/dashboard/users"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-all"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent-btn)] hover:bg-[var(--accent-btn-hover)] text-white text-xs font-semibold shadow-sm transition-all"
         >
           Return to User Directory
         </Link>
-      </div>
+      </Card>
     );
   }
 
@@ -146,42 +145,41 @@ export default function EditUserPage() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* Back button */}
       <div>
         <Link
           href="/dashboard/users"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:text-[#172B4D] transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to User Directory</span>
         </Link>
       </div>
 
-      {/* Main Edit Card */}
-      <div className="rounded-xl border border-[#E5EAF1] bg-white p-6 shadow-sm space-y-6">
-        {/* Header with Status Indicator */}
-        <div className="flex items-start justify-between pb-4 border-b border-[#E5EAF1]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-[#2563EB] font-bold text-sm">
+      <Card padded className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[var(--border-default)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] flex items-center justify-center text-[var(--accent-primary)] font-bold text-sm shrink-0">
               {user.name?.charAt(0).toUpperCase()}
             </div>
-            <div>
-              <h2 className="text-base font-bold text-[#172B4D] flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
                 <span>{user.name}</span>
-                <span className="font-mono text-xs text-[#64748B] font-normal">({user.email})</span>
+                <span className="font-mono text-xs text-[var(--text-muted)] font-normal truncate">
+                  ({user.email})
+                </span>
               </h2>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Manage profile details, assign RBAC roles and control account lifecycle
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border ${
                 isUserActive
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-red-50 text-red-700 border-red-200'
+                  ? 'bg-[var(--status-success-bg)] text-[var(--status-success-text)] border-[var(--status-success-border)]'
+                  : 'bg-[var(--status-critical-bg)] text-[var(--status-critical-text)] border-[var(--status-critical-border)]'
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${isUserActive ? 'bg-emerald-500' : 'bg-red-500'}`} />
@@ -190,126 +188,109 @@ export default function EditUserPage() {
           </div>
         </div>
 
-        {/* Feedback alerts */}
-        {error && (
-          <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+        {error && <ErrorBanner message={error} />}
 
         {successMsg && (
-          <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-2">
+          <div className="p-3.5 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{successMsg}</span>
           </div>
         )}
 
-        {/* Edit Form */}
         <form onSubmit={handleSave} className="space-y-4 text-xs">
           <div>
-            <label className="block text-[#172B4D] font-medium mb-1.5">Full Name *</label>
-            <input
+            <FieldLabel>Full Name *</FieldLabel>
+            <Input
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E5EAF1] text-[#172B4D] placeholder:text-slate-400 focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] transition-all"
+              className="py-2.5"
             />
           </div>
 
           <div>
-            <label className="block text-[#172B4D] font-medium mb-1.5">Work Email Address *</label>
-            <input
+            <FieldLabel>Work Email Address *</FieldLabel>
+            <Input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E5EAF1] text-[#172B4D] placeholder:text-slate-400 focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] transition-all font-mono"
+              className="py-2.5 font-mono"
             />
           </div>
 
           <div>
-            <label className="block text-[#172B4D] font-medium mb-1.5 flex items-center justify-between">
-              <span>Assigned RBAC Role *</span>
-              <span className="text-[#64748B] text-[11px]">Enforces dynamic module access</span>
-            </label>
-            <select
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
+                Assigned RBAC Role *
+              </label>
+              <span className="text-[var(--text-muted)] text-[11px]">Enforces dynamic module access</span>
+            </div>
+            <Select
               value={roleId}
               onChange={(e) => setRoleId(e.target.value)}
               required
-              className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E5EAF1] text-[#172B4D] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] transition-all"
+              className="py-2.5"
             >
               {roles.map((r) => (
                 <option key={r.id || r._id} value={r.id || r._id}>
                   {r.name} — {r.description || 'System Role'}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           <div>
-            <label className="block text-[#172B4D] font-medium mb-1.5">
-              Reset Password (leave blank to keep current password)
-            </label>
-            <input
+            <FieldLabel>Reset Password (leave blank to keep current password)</FieldLabel>
+            <Input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-[#E5EAF1] text-[#172B4D] focus:outline-none focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB] transition-all placeholder:text-slate-400"
+              className="py-2.5"
             />
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-6 border-t border-[#E5EAF1]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-6 border-t border-[var(--border-default)]">
             {isAdministrator && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
+                isLoading={isTogglingStatus}
                 onClick={handleToggleStatus}
-                disabled={isTogglingStatus}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                leftIcon={
+                  isUserActive ? (
+                    <PowerOff className="w-3.5 h-3.5 text-red-500" />
+                  ) : (
+                    <Power className="w-3.5 h-3.5 text-emerald-500" />
+                  )
+                }
+                className={
                   isUserActive
-                    ? 'bg-white hover:bg-red-50 text-[#172B4D] hover:text-red-700 border-[#E5EAF1]'
-                    : 'bg-white hover:bg-emerald-50 text-[#172B4D] hover:text-emerald-700 border-[#E5EAF1]'
-                }`}
+                    ? 'hover:bg-[var(--status-critical-bg)] hover:text-[var(--status-critical-text)] hover:border-[var(--status-critical-border)]'
+                    : 'hover:bg-[var(--status-success-bg)] hover:text-[var(--status-success-text)] hover:border-[var(--status-success-border)]'
+                }
               >
-                {isTogglingStatus ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : isUserActive ? (
-                  <PowerOff className="w-3.5 h-3.5 text-red-500" />
-                ) : (
-                  <Power className="w-3.5 h-3.5 text-emerald-500" />
-                )}
-                <span>{isUserActive ? 'Deactivate Account' : 'Reactivate Account'}</span>
-              </button>
+                {isUserActive ? 'Deactivate Account' : 'Reactivate Account'}
+              </Button>
             )}
 
             <div className="flex items-center gap-3">
               <Link
                 href="/dashboard/users"
-                className="px-4 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#172B4D] font-medium border border-[#E5EAF1] transition-colors"
+                className="px-4 py-2 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] font-medium border border-[var(--border-default)] transition-colors"
               >
                 Cancel
               </Link>
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white font-semibold shadow-sm transition-all disabled:opacity-50"
-              >
-                {isSaving ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <span>Save Changes</span>
-                )}
-              </button>
+              <Button type="submit" variant="primary" size="md" isLoading={isSaving}>
+                Save Changes
+              </Button>
             </div>
           </div>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

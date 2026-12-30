@@ -15,7 +15,6 @@ interface NetworkMapProps {
   onInspectNode: (deviceId: string) => void;
 }
 
-// Controller component to smoothly pan map when a site is selected
 function MapController({ center }: { center: [number, number] | null }) {
   const map = useMap();
   useEffect(() => {
@@ -30,16 +29,15 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
   sites,
   selectedSite,
   onSelectSite,
-  onInspectNode
+  onInspectNode,
 }) => {
   const [siteDevicesMap, setSiteDevicesMap] = useState<Record<string, Device[]>>({});
   const [loadingDevices, setLoadingDevices] = useState<Record<string, boolean>>({});
 
-  // Helper to create glowing severity markers
   const createMarkerIcon = (severity: string, activeCount: number) => {
     const sev = String(severity).toUpperCase();
-    let color = '#10b981'; // CLEAR: emerald
-    let glow = 'rgba(16, 185, 129, 0.4)';
+    let color = '#10b981';
+    let glow = 'rgba(16, 185, 129, 0.45)';
 
     if (sev === 'CRITICAL') {
       color = '#ef4444';
@@ -78,7 +76,7 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
       className: 'custom-topology-marker',
       iconSize: [36, 36],
       iconAnchor: [18, 18],
-      popupAnchor: [0, -18]
+      popupAnchor: [0, -18],
     });
   };
 
@@ -100,16 +98,15 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
     : null;
 
   return (
-    <div className="relative w-full h-[650px] rounded-xl overflow-hidden border border-slate-800 shadow-2xl bg-slate-950">
+    <div className="relative isolate z-0 w-full h-[540px] sm:h-[650px] rounded-xl overflow-hidden border border-[var(--border-default)] shadow-[var(--shadow-card)] bg-[var(--bg-subtle)]">
       <MapContainer
         center={[20.5937, 78.9629]}
         zoom={5}
         scrollWheelZoom={true}
-        style={{ height: '100%', width: '100%', background: '#020617' }}
+        style={{ height: '100%', width: '100%', background: 'transparent' }}
       >
         <MapController center={activeCenter} />
 
-        {/* OpenStreetMap Carrier Tiles */}
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -127,53 +124,62 @@ export const NetworkMap: React.FC<NetworkMapProps> = ({
               icon={createMarkerIcon(site.currentSeverity, site.activeAlarmCount)}
               eventHandlers={{
                 click: () => onSelectSite(site),
-                popupopen: () => handlePopupOpen(site.siteId)
+                popupopen: () => handlePopupOpen(site.siteId),
               }}
             >
-              <Popup className="dark-topology-popup" closeButton={false}>
-                <div className="p-3 bg-slate-900 border border-slate-800 rounded-lg text-slate-100 min-w-[240px]">
-                  {/* Site Header */}
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800 mb-2">
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-100 flex items-center gap-1.5">
-                        <span>{site.name}</span>
-                        <span className="font-mono text-indigo-400">({site.siteId})</span>
+              <Popup className="app360-leaflet-popup" closeButton={false}>
+                <div className="p-3.5 bg-[var(--bg-elevated)] border border-[var(--border-default)] rounded-xl text-[var(--text-primary)] shadow-[var(--shadow-dropdown)] min-w-[250px]">
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-default)] mb-2.5">
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-xs text-[var(--text-primary)] flex items-center gap-1.5 truncate">
+                        <span className="truncate">{site.name}</span>
+                        <span className="font-mono text-[var(--accent-primary)] shrink-0">({site.siteId})</span>
                       </h4>
-                      <p className="text-[10px] text-slate-400">{site.region} Region • {site.address || 'Telecom Facility'}</p>
+                      <p className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">
+                        {site.region} Region • {site.address || 'Telecom Facility'}
+                      </p>
                     </div>
                     <Badge variant="severity" severity={site.currentSeverity} />
                   </div>
 
-                  {/* Hardware Devices List */}
-                  <div className="mt-2">
-                    <p className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
+                  <div>
+                    <p className="text-[10px] uppercase font-semibold tracking-wider text-[var(--text-muted)] mb-1.5 flex items-center justify-between">
                       <span>Constituent Nodes ({devices.length})</span>
-                      <span className="text-slate-500 text-[9px]">Click to Inspect</span>
+                      <span>Click to Inspect</span>
                     </p>
 
                     {isLoadingDevs ? (
-                      <div className="py-2 text-center text-slate-500 text-[11px]">Loading nodes...</div>
+                      <div className="py-2 text-center text-[var(--text-muted)] text-[11px]">
+                        Loading nodes...
+                      </div>
                     ) : devices.length === 0 ? (
-                      <div className="py-1 text-slate-500 text-[11px]">No hardware nodes registered</div>
+                      <div className="py-1 text-[var(--text-muted)] text-[11px]">
+                        No hardware nodes registered
+                      </div>
                     ) : (
-                      <div className="space-y-1 max-h-36 overflow-y-auto">
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto">
                         {devices.map((d) => (
                           <button
                             key={d.deviceId}
+                            type="button"
                             onClick={() => onInspectNode(d.deviceId)}
-                            className="w-full text-left p-1.5 rounded bg-slate-950/80 hover:bg-indigo-600/20 border border-slate-800 hover:border-indigo-500/30 flex items-center justify-between text-xs transition-colors group"
+                            className="w-full text-left p-2 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] border border-[var(--border-default)] hover:border-[var(--accent-soft-border)] flex items-center justify-between text-xs transition-colors group"
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <HardDrive className="w-3 h-3 text-slate-400 group-hover:text-indigo-400 shrink-0" />
-                              <span className="font-mono font-semibold text-slate-200 truncate text-[11px]">
+                              <HardDrive className="w-3 h-3 text-[var(--text-muted)] group-hover:text-[var(--accent-primary)] shrink-0" />
+                              <span className="font-mono font-semibold text-[var(--text-primary)] truncate text-[11px]">
                                 {d.deviceId}
                               </span>
-                              <span className="text-[10px] text-slate-500 truncate">{d.type}</span>
+                              <span className="text-[10px] text-[var(--text-muted)] truncate">{d.type}</span>
                             </div>
 
                             <div className="flex items-center gap-1 shrink-0">
-                              <Badge variant="severity" severity={d.currentSeverity} className="text-[9px] py-0 px-1.5" />
-                              <ChevronRight className="w-3 h-3 text-slate-500 group-hover:text-slate-200" />
+                              <Badge
+                                variant="severity"
+                                severity={d.currentSeverity}
+                                className="text-[9px] py-0 px-1.5"
+                              />
+                              <ChevronRight className="w-3 h-3 text-[var(--text-muted)] group-hover:text-[var(--text-primary)]" />
                             </div>
                           </button>
                         ))}
