@@ -63,7 +63,7 @@ const socketAuthMiddleware = async (socket, next) => {
       error.data = { code: 'ROLE_NOT_FOUND' };
       return next(error);
     }
-
+ 
     // Attach authenticated identity to socket instance
     socket.user = {
       id: user._id.toString(),
