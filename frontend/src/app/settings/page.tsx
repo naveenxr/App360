@@ -1,30 +1,27 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme, ThemePreference } from '../../context/ThemeContext';
-import apiClient from '../../services/api';
-import { API_BASE_URL } from '../../config/api';
 import PageHeader from '../../components/ui/PageHeader';
 import Card from '../../components/ui/Card';
+import Reveal from '../../components/ui/Reveal';
+import FeedbackReportsSection from '../../components/settings/FeedbackReportsSection';
+import AppLogo from '../../components/common/AppLogo';
+import UserAvatar from '../../components/common/UserAvatar';
+import AvatarPickerModal from '../../components/common/AvatarPickerModal';
+import Button from '../../components/ui/Button';
 import {
   Settings,
   Shield,
-  Server,
   CheckCircle,
   XCircle,
   Sun,
   Moon,
   Monitor,
   Palette,
+  Camera,
 } from 'lucide-react';
-
-interface RoleData {
-  id: string;
-  name: string;
-  description: string;
-  permissions: Record<string, Record<string, boolean>>;
-}
 
 const THEME_OPTIONS: {
   value: ThemePreference;
@@ -53,155 +50,127 @@ const THEME_OPTIONS: {
 ];
 
 export default function SettingsPage() {
-  const { user, role } = useAuth();
+  const { user, role, updateAvatar } = useAuth();
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const [roles, setRoles] = useState<RoleData[]>([]);
-  const [healthStatus, setHealthStatus] = useState<string>('Checking...');
-
-  useEffect(() => {
-    const fetchHealth = async () => {
-      try {
-        const res = await apiClient.get('/health');
-        if (res.data?.success) {
-          setHealthStatus('ONLINE (200 OK)');
-        }
-      } catch {
-        setHealthStatus('DISCONNECTED');
-      }
-    };
-
-    const fetchRoles = async () => {
-      try {
-        const res = await apiClient.get<{ success: boolean; data: RoleData[] }>('/roles');
-        setRoles(res.data.data);
-      } catch (err) {
-        console.warn(
-          'Could not load roles list (likely Viewer role without api:read permissions):',
-          err
-        );
-      }
-    };
-
-    fetchHealth();
-    fetchRoles();
-  }, []);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
+  const [avatarSavedToast, setAvatarSavedToast] = useState(false);
 
   const modules = [
-    { key: 'alarm', label: 'Alarms & Events' },
-    { key: 'map', label: 'Interactive Topology Map' },
-    { key: 'api', label: 'Multi-Source API Ingestion' },
-    { key: 'userManagement', label: 'User & Role Administration' },
+    { key: 'dashboard', label: 'NOC Dashboard' },
+    { key: 'alarm', label: 'Live Alarms' },
+    { key: 'event', label: 'Correlated Incidents' },
+    { key: 'map', label: 'Topology Map' },
+    { key: 'api', label: 'Ingestion Sources' },
+    { key: 'user', label: 'User Directory' },
+    { key: 'role', label: 'Role Management' },
+    { key: 'audit', label: 'Audit Trail' },
+    { key: 'settings', label: 'System Settings' },
   ];
 
   const actions = ['create', 'read', 'update', 'delete'] as const;
 
+  const isAdmin = role === 'ADMIN';
+  const accessScopeLabel = isAdmin
+    ? 'Full Platform Administration'
+    : role === 'ENGINEER'
+      ? 'NOC Operations & Remediation'
+      : 'Read-Only Telemetry Monitoring';
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="System & RBAC Configuration"
-        description="Operator profile, interface theme preferences, dynamic database-driven authorization matrix and NOC backend status"
+        title="System Settings"
+        description="Manage your operator profile, appearance preferences, access permissions, and feedback reports."
         icon={<Settings className="w-4 h-4" />}
+        actions={<AppLogo variant="horizontal" size="sm" framed={false} showTagline />}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Operator Profile, Appearance & Backend Connectivity */}
-        <div className="lg:col-span-1 space-y-6">
-          <Card padded className="space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[var(--accent-btn)] flex items-center justify-center text-white font-bold text-lg shadow-sm shrink-0">
-                {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-base font-semibold text-[var(--text-primary)] truncate">
-                  {user?.name || 'Active Operator'}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)] truncate">{user?.email}</p>
+      <div className="grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left Column: Operator Profile & Interface Theme */}
+        <Reveal delayMs={40} className="md:col-span-8 lg:col-span-4 flex flex-col gap-6">
+          <Card padded interactive className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarModal(true)}
+                  title="Choose your profile avatar"
+                  className="relative group shrink-0 focus:outline-none"
+                >
+                  <UserAvatar
+                    name={user?.name}
+                    email={user?.email}
+                    avatar={user?.avatar}
+                    size="lg"
+                    showStatusDot
+                  />
+                  <span className="absolute inset-0 rounded-2xl bg-slate-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                    <Camera className="w-4 h-4" />
+                  </span>
+                </button>
+                <div className="min-w-0">
+                  <h3 className="type-card-title truncate">
+                    {user?.name || 'Active Operator'}
+                  </h3>
+                  <p className="text-xs text-[var(--text-muted)] truncate">{user?.email}</p>
+                  <div className="mt-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => setShowAvatarModal(true)}
+                      leftIcon={<Camera className="w-3 h-3 text-[var(--accent-primary)]" />}
+                    >
+                      Choose Avatar
+                    </Button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-[var(--border-default)] space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
+            {avatarSavedToast && (
+              <div className="animate-toast-in rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2 text-[11px] font-medium text-[var(--status-success-text)] flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Profile avatar updated across your session.</span>
+              </div>
+            )}
+
+            <div className="pt-4 border-t border-[var(--glass-border)] space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[var(--text-muted)]">Assigned Role</span>
-                <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-soft-border)] font-semibold">
+                <span className="px-2.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border border-[var(--accent-soft-border)] font-semibold">
                   {role || 'ADMIN'}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[var(--text-muted)]">Account Status</span>
                 <span className="text-[var(--status-success-text)] font-medium flex items-center gap-1">
                   <CheckCircle className="w-3.5 h-3.5" />
-                  <span>Active</span>
+                  <span>{user?.isActive === false ? 'Inactive' : 'Active'}</span>
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[var(--text-muted)]">Auth Token</span>
-                <span className="text-[var(--text-muted)] font-mono text-[10px]">
-                  JWT (RS256 Bearer)
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)]">Access Scope</span>
+                <span className="text-[var(--text-primary)] font-medium text-right">
+                  {accessScopeLabel}
                 </span>
               </div>
             </div>
-
-            <div className="pt-4 border-t border-[var(--border-default)]">
-              <h4 className="text-xs font-semibold text-[var(--text-primary)] mb-2 flex items-center gap-1.5">
-                <Server className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-                <span>Backend Connectivity</span>
-              </h4>
-              <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-[11px] space-y-1.5">
-                <div className="flex justify-between gap-2">
-                  <span className="text-[var(--text-muted)] shrink-0">API Endpoint:</span>
-                  <span className="font-mono text-[var(--text-primary)] truncate">
-                    {API_BASE_URL}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--text-muted)]">Health Check:</span>
-                  <span
-                    className={`font-mono font-semibold ${
-                      healthStatus.startsWith('ONLINE')
-                        ? 'text-[var(--status-success-text)]'
-                        : healthStatus === 'DISCONNECTED'
-                        ? 'text-[var(--status-critical-text)]'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {healthStatus}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {roles.length > 0 && (
-              <div className="pt-4 border-t border-[var(--border-default)]">
-                <h4 className="text-xs font-semibold text-[var(--text-primary)] mb-2">
-                  Available Roles ({roles.length})
-                </h4>
-                <div className="flex flex-wrap gap-1.5">
-                  {roles.map((r) => (
-                    <span
-                      key={r.id}
-                      className="px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-primary)] text-[10px] border border-[var(--border-default)] font-mono"
-                    >
-                      {r.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
           </Card>
 
           {/* Appearance & Interface Theme */}
-          <Card padded className="space-y-3">
+          <Card padded interactive className="space-y-3 flex-1">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
                 <Palette className="w-4 h-4 text-[var(--accent-primary)]" />
                 <span>Appearance &amp; Theme</span>
               </h4>
-              <span className="text-[10px] uppercase tracking-wider font-mono px-2 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-default)] text-[var(--text-muted)]">
-                Active: {resolvedTheme}
+              <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-md bg-[var(--glass-subtle-bg)] border border-[var(--glass-border)] text-[var(--text-muted)]">
+                {resolvedTheme}
               </span>
             </div>
-            <p className="text-xs text-[var(--text-muted)]">
-              Choose how App360 renders across dashboards, topology maps, tables and the AI Copilot.
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              Select the interface theme across dashboards, topology views, and the AI Copilot.
             </p>
             <div className="grid grid-cols-3 gap-2 pt-1">
               {THEME_OPTIONS.map((opt) => {
@@ -213,10 +182,10 @@ export default function SettingsPage() {
                     type="button"
                     onClick={() => setTheme(opt.value)}
                     title={opt.description}
-                    className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-lg border text-xs font-semibold transition-all ${
+                    className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all active:scale-[0.98] ${
                       isSelected
                         ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border-[var(--accent-soft-border)] shadow-sm'
-                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-default)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                        : 'bg-[var(--glass-subtle-bg)] text-[var(--text-secondary)] border-[var(--glass-border)] hover:text-[var(--text-primary)] hover:border-[var(--glass-border-hover)]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -226,77 +195,99 @@ export default function SettingsPage() {
               })}
             </div>
           </Card>
-        </div>
+        </Reveal>
 
-        {/* Right Column: Dynamic RBAC Matrix */}
-        <Card padded className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                <Shield className="w-4 h-4 text-[var(--accent-primary)]" />
-                <span>Configurable Database-Driven RBAC Matrix</span>
-              </h3>
-              <p className="text-xs text-[var(--text-muted)]">
-                Granular module permissions stored in MongoDB and enforced dynamically on each request
-              </p>
+        {/* Right Column: Live Role Access & Permissions Matrix */}
+        <Reveal delayMs={90} className="md:col-span-8 lg:col-span-8">
+          <Card padded className="h-full space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="type-card-title flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-[var(--accent-primary)]" />
+                  <span>Role Access &amp; Permissions</span>
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  Active operational privileges assigned to your <strong className="text-[var(--text-primary)]">{role || 'ADMIN'}</strong> role
+                </p>
+              </div>
+              <span className="self-start sm:self-auto px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border border-[var(--accent-soft-border)]">
+                {isAdmin ? 'Full Access' : `${role || 'USER'} Profile`}
+              </span>
             </div>
-          </div>
 
-          <div className="overflow-x-auto rounded-lg border border-[var(--border-default)] mt-4">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[var(--bg-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--border-default)]">
-                <tr>
-                  <th className="py-3 px-4">System Module</th>
-                  <th className="py-3 px-4 text-center">Create</th>
-                  <th className="py-3 px-4 text-center">Read</th>
-                  <th className="py-3 px-4 text-center">Update</th>
-                  <th className="py-3 px-4 text-center">Delete</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-default)] font-mono text-[var(--text-primary)]">
-                {modules.map((m) => {
-                  const userPerms =
-                    user?.role && typeof user.role === 'object' && user.role.permissions
-                      ? user.role.permissions[m.key]
-                      : null;
-                  const isAdmin = role === 'ADMIN';
+            <div className="overflow-x-auto rounded-xl border border-[var(--glass-border)]">
+              <table className="w-full text-left text-[13px]">
+                <thead className="bg-[var(--glass-subtle-bg)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--glass-border)]">
+                  <tr>
+                    <th className="py-3 px-4">Module</th>
+                    <th className="py-3 px-4 text-center">Create</th>
+                    <th className="py-3 px-4 text-center">Read</th>
+                    <th className="py-3 px-4 text-center">Update</th>
+                    <th className="py-3 px-4 text-center">Delete</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--glass-border)] text-[var(--text-primary)]">
+                  {modules.map((m) => {
+                    const userPerms =
+                      user?.role && typeof user.role === 'object' && user.role.permissions
+                        ? user.role.permissions[m.key]
+                        : null;
 
-                  return (
-                    <tr key={m.key} className="hover:bg-[var(--bg-subtle)] transition-colors">
-                      <td className="py-3 px-4 font-sans font-medium text-[var(--text-primary)]">
-                        {m.label}
-                      </td>
-                      {actions.map((act) => {
-                        const isGranted = isAdmin || (userPerms && userPerms[act] === true);
-                        return (
-                          <td key={act} className="py-3 px-4 text-center">
-                            {isGranted ? (
-                              <span className="inline-flex p-1 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-text)] border border-[var(--status-success-border)]">
-                                <CheckCircle className="w-3.5 h-3.5" />
-                              </span>
-                            ) : (
-                              <span className="inline-flex p-1 rounded-full bg-[var(--bg-subtle)] text-[var(--text-muted)]">
-                                <XCircle className="w-3.5 h-3.5" />
-                              </span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="pt-2 text-[11px] text-[var(--text-muted)] leading-relaxed">
-            <span className="text-[var(--accent-primary)] font-semibold">Note:</span> Administrators
-            enjoy full wildcard read/write access across all modules. Roles can be edited dynamically in
-            the MongoDB `roles` collection and are evaluated on each request without requiring
-            application restarts.
-          </div>
-        </Card>
+                    return (
+                      <tr key={m.key} className="hover:bg-[var(--bg-hover)] transition-colors">
+                        <td className="py-3 px-4 font-medium text-[var(--text-primary)]">
+                          {m.label}
+                        </td>
+                        {actions.map((act) => {
+                          const isGranted = isAdmin || (userPerms && userPerms[act] === true);
+                          return (
+                            <td key={act} className="py-3 px-4 text-center">
+                              {isGranted ? (
+                                <span
+                                  title={`${act.toUpperCase()} granted`}
+                                  className="inline-flex p-1 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-text)] border border-[var(--status-success-border)]"
+                                >
+                                  <CheckCircle className="w-3.5 h-3.5" />
+                                </span>
+                              ) : (
+                                <span
+                                  title={`${act.toUpperCase()} restricted`}
+                                  className="inline-flex p-1 rounded-full bg-[var(--glass-subtle-bg)] text-[var(--text-muted)]"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </Reveal>
       </div>
+
+      {/* Integrated Feedback & Bug Reporting Section (Only Dedicated UI Entry Point) */}
+      <Reveal delayMs={140}>
+        <FeedbackReportsSection />
+      </Reveal>
+
+      <AvatarPickerModal
+        isOpen={showAvatarModal}
+        onClose={() => setShowAvatarModal(false)}
+        userName={user?.name}
+        userEmail={user?.email}
+        userRole={role}
+        currentAvatar={user?.avatar}
+        onSave={async (nextAvatar) => {
+          await updateAvatar(nextAvatar);
+          setAvatarSavedToast(true);
+          setTimeout(() => setAvatarSavedToast(false), 3500);
+        }}
+      />
     </div>
   );
 }

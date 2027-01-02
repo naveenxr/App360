@@ -29,6 +29,18 @@ export const authService = {
     return response.data.data;
   },
 
+  async updateAvatar(avatar: string): Promise<User> {
+    const response = await apiClient.patch<{
+      success: boolean;
+      data: { user: User };
+    }>('/auth/profile/avatar', { avatar });
+    const updatedUser = response.data.data.user;
+    if (typeof window !== 'undefined' && updatedUser) {
+      localStorage.setItem('app360_user', JSON.stringify(updatedUser));
+    }
+    return updatedUser;
+  },
+
   logout(): void {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('app360_token');

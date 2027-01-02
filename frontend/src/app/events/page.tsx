@@ -10,6 +10,7 @@ import Modal from '../../components/common/Modal';
 import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
+import Reveal from '../../components/ui/Reveal';
 import { DataTableContainer, PaginationFooter } from '../../components/ui/DataTable';
 import { Input, Select, Textarea, FieldLabel } from '../../components/ui/FormControls';
 import { LoadingState, ErrorBanner } from '../../components/ui/StatusStates';
@@ -88,11 +89,15 @@ export default function EventsPage() {
   useEffect(() => {
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
-      const urlSite = params.get('siteId') || '';
-      const urlDevice = params.get('deviceId') || '';
-      if (urlSite || urlDevice) {
-        setSiteSearch(urlSite);
-        setDeviceSearch(urlDevice);
+      const urlSeverity = (params.get('severity') || '').toUpperCase();
+      const urlStatus = (params.get('status') || '').toUpperCase();
+      const urlSite = (params.get('siteId') || '').toUpperCase();
+      const urlDevice = (params.get('deviceId') || '').toUpperCase();
+      if (urlSeverity || urlStatus || urlSite || urlDevice) {
+        if (urlSeverity) setSeverity(urlSeverity);
+        if (urlStatus) setStatus(urlStatus);
+        if (urlSite) setSiteSearch(urlSite);
+        if (urlDevice) setDeviceSearch(urlDevice);
         setPage(1);
       }
     };
@@ -272,7 +277,7 @@ export default function EventsPage() {
       />
 
       {liveBanner && (
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-[var(--accent-soft-text)] text-xs">
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-[var(--accent-soft-text)] text-xs animate-toast-in">
           <div className="flex items-center gap-2.5 min-w-0">
             <Radio className="w-4 h-4 text-[var(--status-success-text)] animate-spin shrink-0" />
             <span className="font-semibold truncate">{liveBanner}</span>
@@ -283,78 +288,81 @@ export default function EventsPage() {
         </div>
       )}
 
-      {/* Filter Toolbar */}
-      <div className="p-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 shadow-[var(--shadow-card)]">
-        <div>
-          <FieldLabel>Severity</FieldLabel>
-          <Select
-            value={severity}
-            onChange={(e) => {
-              setSeverity(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Severities</option>
-            <option value="CRITICAL">Critical</option>
-            <option value="MAJOR">Major</option>
-            <option value="MINOR">Minor</option>
-            <option value="WARNING">Warning</option>
-            <option value="INFO">Info</option>
-          </Select>
-        </div>
-
-        <div>
-          <FieldLabel>Incident Status</FieldLabel>
-          <Select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Statuses</option>
-            <option value="OPEN">Open (Active)</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-            <option value="RESOLVED">Resolved</option>
-          </Select>
-        </div>
-
-        <div>
-          <FieldLabel>Site ID</FieldLabel>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <Input
-              type="text"
-              value={siteSearch}
+      {/* Filter Toolbar (12-column grid) */}
+      <Reveal delayMs={40}>
+        <div className="p-4 rounded-2xl glass-surface grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-3">
+          <div className="md:col-span-4 lg:col-span-3">
+            <FieldLabel>Severity</FieldLabel>
+            <Select
+              value={severity}
               onChange={(e) => {
-                setSiteSearch(e.target.value.toUpperCase());
+                setSeverity(e.target.value);
                 setPage(1);
               }}
-              placeholder="e.g. CHN001"
-              className="pl-8 uppercase"
-            />
+            >
+              <option value="">All Severities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="MAJOR">Major</option>
+              <option value="MINOR">Minor</option>
+              <option value="WARNING">Warning</option>
+              <option value="INFO">Info</option>
+            </Select>
           </div>
-        </div>
 
-        <div>
-          <FieldLabel>Device ID</FieldLabel>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <Input
-              type="text"
-              value={deviceSearch}
+          <div className="md:col-span-4 lg:col-span-3">
+            <FieldLabel>Incident Status</FieldLabel>
+            <Select
+              value={status}
               onChange={(e) => {
-                setDeviceSearch(e.target.value.toUpperCase());
+                setStatus(e.target.value);
                 setPage(1);
               }}
-              placeholder="e.g. RTR001"
-              className="pl-8 uppercase"
-            />
+            >
+              <option value="">All Statuses</option>
+              <option value="OPEN">Open (Active)</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+              <option value="RESOLVED">Resolved</option>
+            </Select>
+          </div>
+
+          <div className="md:col-span-4 lg:col-span-3">
+            <FieldLabel>Site ID</FieldLabel>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                type="text"
+                value={siteSearch}
+                onChange={(e) => {
+                  setSiteSearch(e.target.value.toUpperCase());
+                  setPage(1);
+                }}
+                placeholder="e.g. CHN001"
+                className="pl-8 uppercase"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-4 lg:col-span-3">
+            <FieldLabel>Device ID</FieldLabel>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                type="text"
+                value={deviceSearch}
+                onChange={(e) => {
+                  setDeviceSearch(e.target.value.toUpperCase());
+                  setPage(1);
+                }}
+                placeholder="e.g. RTR001"
+                className="pl-8 uppercase"
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </Reveal>
 
       {/* Events Table */}
+      <Reveal delayMs={90} asSection>
       <DataTableContainer>
         {isLoading ? (
           <LoadingState label="Correlating active incidents..." />
@@ -367,17 +375,17 @@ export default function EventsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[var(--bg-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-[var(--bg-subtle)] text-xs uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
                 <tr>
-                  <th className="py-3 px-4">Severity</th>
-                  <th className="py-3 px-4">Incident ID</th>
-                  <th className="py-3 px-4">Site / Device</th>
-                  <th className="py-3 px-4">Rule</th>
-                  <th className="py-3 px-4">Window Span</th>
-                  <th className="py-3 px-4">Member Alarms</th>
-                  <th className="py-3 px-4">Lifecycle Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4">Severity</th>
+                  <th className="py-3.5 px-4">Incident ID</th>
+                  <th className="py-3.5 px-4">Site / Device</th>
+                  <th className="py-3.5 px-4">Rule</th>
+                  <th className="py-3.5 px-4">Window Span</th>
+                  <th className="py-3.5 px-4">Member Alarms</th>
+                  <th className="py-3.5 px-4">Lifecycle Status</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-default)] font-mono text-[var(--text-primary)]">
@@ -394,7 +402,7 @@ export default function EventsPage() {
                       className={`transition-colors ${
                         isNewArrival
                           ? 'bg-[var(--accent-soft)] border-l-2 border-[var(--accent-primary)]'
-                          : 'hover:bg-[var(--bg-subtle)]'
+                          : 'hover:bg-[var(--bg-hover)]'
                       }`}
                     >
                       <td className="py-3 px-4 font-sans">
@@ -490,6 +498,7 @@ export default function EventsPage() {
           onPageChange={setPage}
         />
       </DataTableContainer>
+      </Reveal>
 
       {/* Drill-down Modal */}
       <Modal

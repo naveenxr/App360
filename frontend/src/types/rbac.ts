@@ -22,6 +22,7 @@ export interface AssignedUserMeta {
   id: string;
   name: string;
   email: string;
+  avatar?: string;
   isActive: boolean;
   roleId?: string | null;
   createdAt?: string;
@@ -45,6 +46,7 @@ export interface ManagedUser {
   _id?: string;
   name: string;
   email: string;
+  avatar?: string;
   roleId: Role | string;
   role?: Role | string;
   isActive: boolean;
@@ -66,8 +68,15 @@ export interface AuditLogItem {
     | 'ROLE_ASSIGNED'
     | 'ROLE_CREATED'
     | 'ROLE_UPDATED'
-    | 'PERMISSION_CHANGED';
-  targetType: 'USER' | 'ROLE' | 'PERMISSION';
+    | 'PERMISSION_CHANGED'
+    | 'AI_ACTION_APPROVED'
+    | 'AI_ACTION_REJECTED'
+    | 'AI_ACTION_EXECUTED'
+    | 'REPORT_CREATED'
+    | 'REPORT_STATUS_UPDATED'
+    | 'REPORT_NOTES_UPDATED'
+    | 'PROFILE_AVATAR_UPDATED';
+  targetType: 'USER' | 'ROLE' | 'PERMISSION' | 'EVENT' | 'REPORT';
   targetId?: string | null;
   targetName?: string;
   previousValues?: Record<string, unknown> | null;

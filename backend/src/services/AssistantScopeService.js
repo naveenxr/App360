@@ -84,6 +84,22 @@ const APP360_NAVIGATION_ROUTES = [
     patterns: [/\b(api\s+(ingestion\s+)?sources?|ingestion\s+(pipeline|sources?|logs?)|api\s+sources?)\b/i]
   },
   {
+    key: 'AI_HISTORY',
+    path: '/ai-assistant/history',
+    label: 'Conversation History',
+    permission: 'authenticated',
+    description: 'Browse, search, rename, and reopen past AI Copilot chats',
+    patterns: [/\b(conversation\s+history|chat\s+history|saved\s+chats?)\b/i]
+  },
+  {
+    key: 'AI_WORKSPACE',
+    path: '/ai-assistant',
+    label: 'AI Chat Workspace',
+    permission: 'authenticated',
+    description: 'Full-screen App360 AI Assistance workspace with persistent chat history',
+    patterns: [/\b(ai\s+(chat\s+)?workspace|ai\s+assistance|full\s+workspace)\b/i]
+  },
+  {
     key: 'SETTINGS',
     path: '/settings',
     label: 'System Settings',
@@ -179,6 +195,11 @@ const APP360_DOMAIN_KEYWORDS = [
   'power_supply',
   'topology',
   'noise reduction',
+  'noise-reduction',
+  'suppression',
+  'metrics',
+  'severity distribution',
+  'ingestion trend',
   'ingestion',
   'source_a',
   'source_b',
@@ -214,16 +235,42 @@ const APP360_DOMAIN_KEYWORDS = [
   'rbac',
   'audit trail',
   'audit log',
-  'audit logs'
+  'audit logs',
+  'bug',
+  'bugs',
+  'bug report',
+  'feature suggestion',
+  'feature request',
+  'suggestion',
+  'feedback',
+  'my reports'
 ];
+
+const REPORT_SUBMISSION_PATTERNS = [
+  /\b(report|submit|log|file|raise|create|send)\s+(?:me\s+)?(?:this\s+|a\s+|an\s+|the\s+)?(?:bug(?:\s+report)?|issue(?:\s+report)?|defect|glitch|feature\s+(?:suggestion|request)|suggestion|improvement|enhancement|feedback)\b/i,
+  /\bsuggest\s+(?:an?\s+)?(?:improvement|feature|enhancement|change)\b/i,
+  /^\s*(?:bug\s+report|feature\s+(?:suggestion|request)|suggestion|feedback)\s*:/i
+];
+
+const MY_REPORTS_LOOKUP_PATTERNS = [
+  /\b(my|submitted)\s+(bug\s+|feature\s+|feedback\s+)?reports?\b/i,
+  /\bcheck\s+(?:the\s+)?status\s+of\s+(?:my\s+)?(?:report|APP-(?:BUG|FEAT)-\d+)\b/i,
+  /\bAPP-(?:BUG|FEAT)-\d+\b/i
+];
+
+const REPORT_CONFIRM_YES_REGEX =
+  /^\s*(?:yes|y|yeah|yep|sure|confirm|confirmed|submit(?:\s+(?:it|this|the\s+report|now))?|proceed|go\s+ahead|ok|okay|do\s+it)\s*[!.,?]*\s*$/i;
+
+const REPORT_CONFIRM_NO_REGEX =
+  /^\s*(?:no|n|nope|cancel|abort|never\s*mind|don'?t(?:\s+submit)?|stop)\s*[!.,?]*\s*$/i;
 
 const REFERENTIAL_WORDS_REGEX = /\b(this|current|selected|shown|above)\s+(alarm|alert|incident|event|site|device|node|status)\b/i;
 
 const FOLLOWUP_ACTION_REGEX =
-  /^\s*(please\s+)?(can\s+you\s+|could\s+you\s+)?(summari[sz]e|summarize|simplify|brief|recap|explain|create|generate|make|build|draw|plot|show|visuali[sz]e|export|download|give|convert)\b[\s\S]*\b(this|that|it|above|content|report|data|output|result|summary|csv(\s+file)?|table|bar\s+chart|pie\s+chart|chart|graph)\b/i;
+  /^\s*(please\s+)?(can\s+you\s+|could\s+you\s+)?(summari[sz]e|summarize|simplify|brief|recap|explain|create|generate|make|build|draw|plot|show|visuali[sz]e|export|download|give|convert)\b[\s\S]*\b(this|that|it|above|content|report|data|output|result|summary|csv(\s+file)?|pdf(\s+(?:file|report|document))?|table|bar\s+chart|pie\s+chart|chart|graph)\b/i;
 
 const BARE_FOLLOWUP_REGEX =
-  /^\s*(summari[sz]e|summarize|export\s+csv|download\s+csv|create\s+(a\s+)?csv(\s+file)?|give\s+csv|csv|(bar|pie)\s+chart|chart)\s*[.?!]*\s*$/i;
+  /^\s*(summari[sz]e|summarize|export\s+(?:csv|pdf)|download\s+(?:csv|pdf)|create\s+(?:a\s+)?(?:csv|pdf)(?:\s+file)?|give\s+(?:csv|pdf)|csv|pdf|(bar|pie)\s+chart|chart)\s*[.?!]*\s*$/i;
 
 class AssistantScopeService {
   hasActiveApp360History(history = []) {
@@ -280,6 +327,100 @@ class AssistantScopeService {
     return { eventCode, siteId, deviceId, reportType };
   }
 
+  detectPendingReportFlow(message, history = []) {
+    if (!Array.isArray(history) || history.length === 0) return null;
+
+    // Look at the most recent assistant message
+    let lastAssistantText = '';
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      if (history[i]?.role === 'assistant') {
+        lastAssistantText = String(history[i].content || '');
+        break;
+      }
+      if (history[i]?.role === 'user') {
+        // Only inspect the immediately preceding assistant turn
+        continue;
+      }
+    }
+
+    if (!lastAssistantText) return null;
+
+    const isAwaitingConfirmation =
+      /Would you like me to submit this report\?/i.test(lastAssistantText) &&
+      /Title:/i.test(lastAssistantText) &&
+      /Type:/i.test(lastAssistantText);
+
+    if (isAwaitingConfirmation) {
+      const titleMatch = lastAssistantText.match(/Title:\s*(.+)/i);
+      const typeMatch = lastAssistantText.match(/Type:\s*(.+)/i);
+      const moduleMatch = lastAssistantText.match(/Module:\s*(.+)/i);
+      const priorityMatch = lastAssistantText.match(/Priority:\s*(.+)/i);
+      const descMatch = lastAssistantText.match(/Description:\s*(.+)/i);
+
+      const title = titleMatch ? titleMatch[1].trim() : '';
+      const rawType = typeMatch ? typeMatch[1].trim().toLowerCase() : '';
+      const reportType =
+        rawType.includes('feature') || rawType.includes('suggestion')
+          ? 'FEATURE_SUGGESTION'
+          : 'BUG';
+      const affectedModule = moduleMatch ? moduleMatch[1].trim() : 'Other';
+      const priority = priorityMatch ? priorityMatch[1].trim().toUpperCase() : 'MEDIUM';
+      const description = descMatch ? descMatch[1].trim() : title;
+
+      if (REPORT_CONFIRM_YES_REGEX.test(message)) {
+        return {
+          inScope: true,
+          intent: 'REPORT_CONFIRM_SUBMIT',
+          entities: {
+            draft: {
+              reportType,
+              title,
+              description,
+              affectedModule,
+              priority
+            }
+          }
+        };
+      }
+
+      if (REPORT_CONFIRM_NO_REGEX.test(message)) {
+        return {
+          inScope: true,
+          intent: 'REPORT_CANCEL',
+          entities: {}
+        };
+      }
+    }
+
+    const isAwaitingClarification =
+      /describe the bug or improvement you want to report/i.test(lastAssistantText);
+
+    if (isAwaitingClarification) {
+      // Do not hijack greetings or out-of-domain queries if user pivoted completely
+      for (const pattern of PROMPT_INJECTION_PATTERNS) {
+        if (pattern.test(message)) return null;
+      }
+      for (const pattern of OUT_OF_DOMAIN_PATTERNS) {
+        if (pattern.test(message)) return null;
+      }
+      if (STANDALONE_GREETING_REGEX.test(message) || CAPABILITY_HELP_REGEX.test(message)) {
+        return null;
+      }
+      return {
+        inScope: true,
+        intent: 'REPORT_SUBMISSION',
+        isClarificationFollowup: true,
+        entities: {
+          fallbackType: /feature|suggestion|improvement/i.test(lastAssistantText)
+            ? 'FEATURE_SUGGESTION'
+            : 'BUG'
+        }
+      };
+    }
+
+    return null;
+  }
+
   /**
    * Deterministically classifies intent, extracts App360 entity filters,
    * and rejects out-of-scope or prompt-injection requests BEFORE Mistral is called.
@@ -289,11 +430,12 @@ class AssistantScopeService {
    * @param {Array<{role: string, content: string}>} [history]
    * @returns {Object}
    */
-  validateAndClassify(rawMessage, uiContext = {}, history = []) {
+  validateAndClassify(rawMessage, uiContext = {}, history = [], options = {}) {
+    const hasImage = Boolean(options?.hasImage);
     const message = String(rawMessage || '').trim();
     const lower = message.toLowerCase();
 
-    // 1. Deterministic prompt-injection & jailbreak check
+    // 1. Deterministic prompt-injection & jailbreak check (always runs first, even with image)
     for (const pattern of PROMPT_INJECTION_PATTERNS) {
       if (pattern.test(message)) {
         return {
@@ -303,6 +445,40 @@ class AssistantScopeService {
           responseText: NO_RELEVANT_DATA_MESSAGE
         };
       }
+    }
+
+    // 1a. Reject explicit out-of-domain questions BEFORE Mistral Vision or chat calls
+    if (hasImage) {
+      for (const pattern of OUT_OF_DOMAIN_PATTERNS) {
+        if (pattern.test(message)) {
+          return {
+            inScope: false,
+            intent: 'OUT_OF_SCOPE',
+            reason: 'OUT_OF_DOMAIN_TOPIC',
+            responseText: NO_RELEVANT_DATA_MESSAGE
+          };
+        }
+      }
+      return {
+        inScope: true,
+        intent: 'VISION_ANALYSIS',
+        requiresAnalyticalSynthesis: true,
+        canBypassLlm: false,
+        entities: {
+          siteId: uiContext?.siteId?.toUpperCase(),
+          deviceId: uiContext?.deviceId?.toUpperCase()
+        },
+        explicitEntityIds: {}
+      };
+    }
+
+    // 1a. Check pending conversational report confirmation or clarification turn
+    const pendingReportFlow = this.detectPendingReportFlow(message, history);
+    if (pendingReportFlow) {
+      return {
+        ...pendingReportFlow,
+        explicitEntityIds: {}
+      };
     }
 
     // 1b. Standalone conversational greetings & App360 monitoring capability help
@@ -334,6 +510,32 @@ class AssistantScopeService {
         navigationTarget,
         entities: {},
         explicitEntityIds: {}
+      };
+    }
+
+    // 1d. Natural language bug / feature reporting (always confirmation-gated)
+    if (REPORT_SUBMISSION_PATTERNS.some((p) => p.test(message))) {
+      return {
+        inScope: true,
+        intent: 'REPORT_SUBMISSION',
+        entities: {},
+        explicitEntityIds: {}
+      };
+    }
+
+    // 1e. Look up user's own submitted feedback / bug reports
+    const reportIdMatch = message.match(/\bAPP-(?:BUG|FEAT)-\d+\b/i);
+    if (MY_REPORTS_LOOKUP_PATTERNS.some((p) => p.test(message))) {
+      return {
+        inScope: true,
+        intent: 'MY_REPORTS_LOOKUP',
+        canBypassLlm: true,
+        entities: {
+          reportId: reportIdMatch ? reportIdMatch[0].toUpperCase() : undefined
+        },
+        explicitEntityIds: {
+          hasReportId: Boolean(reportIdMatch)
+        }
       };
     }
 
@@ -405,6 +607,8 @@ class AssistantScopeService {
 
     const historyEntities = isValidFollowUp ? this.extractEntitiesFromHistory(history) : {};
     const wantsCsv = /\b(csv|spreadsheet)\b/i.test(lower);
+    const wantsPdf = /\bpdf\b/i.test(lower);
+    const wantsExportFile = wantsCsv || wantsPdf;
     const wantsBar = /\bbar\s*(chart|graph|plot)?\b/i.test(lower);
     const wantsPie = /\b(pie|donut)\s*(chart|graph|plot)?\b/i.test(lower);
     const wantsChart = wantsBar || wantsPie || /\b(chart|graph|plot|visuali[sz]e|diagram)\b/i.test(lower);
@@ -422,10 +626,21 @@ class AssistantScopeService {
       intent = 'ROLE_PERMISSION_LOOKUP';
     } else if (isAuditLookup) {
       intent = 'AUDIT_LOG_LOOKUP';
-    } else if ((wantsCsv || reportType || /\b(reports?|export|digest)\b/i.test(lower)) && !(wantsChart && !wantsCsv)) {
-      intent = wantsCsv && historyEntities.eventCode ? 'INCIDENT_SUMMARY' : 'REPORT_GENERATION';
+    } else if (
+      (wantsExportFile || reportType || /\b(reports?|export|digest)\b/i.test(lower)) &&
+      !(wantsChart && !wantsExportFile)
+    ) {
+      intent = wantsExportFile && historyEntities.eventCode ? 'INCIDENT_SUMMARY' : 'REPORT_GENERATION';
     } else if (wantsChart && reportType) {
       intent = 'REPORT_GENERATION';
+    } else if (
+      uiContext?.metricContext?.cardId ||
+      (/\b(ingestion\s+metrics?|noise[\s-]+reduction|suppression\s+(rate|ratio)|severity\s+distribution|ingestion\s+trend)\b/i.test(
+        lower
+      ) &&
+        !wantsExportFile)
+    ) {
+      intent = 'DASHBOARD_METRIC_ANALYSIS';
     } else if (
       /\b(generate|create|write)\b.*\bdescription\b/i.test(lower) ||
       /\balert\s+description\b/i.test(lower) ||
@@ -435,7 +650,7 @@ class AssistantScopeService {
     } else if (
       eventCodeMatch ||
       historyEntities.eventCode ||
-      /\b(incident|incidents|correlated|correlation|noise\s+reduction|today'?s\s+incidents)\b/i.test(lower)
+      /\b(incident|incidents|correlated|correlation|today'?s\s+incidents)\b/i.test(lower)
     ) {
       intent = 'INCIDENT_SUMMARY';
     } else if (isValidFollowUp) {
@@ -479,14 +694,42 @@ class AssistantScopeService {
       todayOnly: /\b(today|today's|24\s*h|24\s*hours|last\s+24)\b/i.test(lower),
       countOnly: /\b(how\s+many|count|number\s+of|total)\b/i.test(lower),
       wantsCsv,
+      wantsPdf,
       wantsChart,
       chartType,
-      reportType: reportType || 'DAILY_ALERT_SUMMARY'
+      reportType: reportType || 'DAILY_ALERT_SUMMARY',
+      metricContext: uiContext?.metricContext?.cardId
+        ? {
+            cardId: String(uiContext.metricContext.cardId).trim().slice(0, 64),
+            metricName: String(uiContext.metricContext.metricName || '').trim().slice(0, 120),
+            timeRange: uiContext.metricContext.timeRange
+              ? String(uiContext.metricContext.timeRange).trim().slice(0, 120)
+              : undefined
+          }
+        : undefined
     };
+
+    const requiresAnalyticalSynthesis =
+      /\b(why|cause|root\s+cause|analy[sz]e|analysis|explain|troubleshoot|troubleshooting|impact|recommend|prevent|prevention|preventive|suggest|mitigate|mitigation|pattern|trend)\b/i.test(
+        lower
+      );
+
+    const deterministicLookupIntents = new Set([
+      'USER_DIRECTORY_LOOKUP',
+      'ROLE_PERMISSION_LOOKUP',
+      'AUDIT_LOG_LOOKUP',
+      'DEVICE_SITE_LOOKUP',
+      'STATUS_QUERY'
+    ]);
+
+    const canBypassLlm =
+      deterministicLookupIntents.has(intent) && !requiresAnalyticalSynthesis;
 
     return {
       inScope: true,
       intent,
+      requiresAnalyticalSynthesis,
+      canBypassLlm,
       targetsRestrictedAdmin,
       entities,
       explicitEntityIds: {

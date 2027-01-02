@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import AiAssistantDrawer from '../assistant/AiAssistantDrawer';
+import AppLogo from '../common/AppLogo';
 import { Loader2 } from 'lucide-react';
 
 interface AppLayoutProps {
@@ -59,11 +60,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[var(--bg-canvas)] flex flex-col items-center justify-center text-[var(--text-muted)]">
-        <Loader2 className="w-8 h-8 text-[var(--accent-primary)] animate-spin mb-3" />
-        <p className="text-sm font-medium text-[var(--text-primary)]">
-          Connecting to App360 Network NOC...
-        </p>
+      <div className="min-h-screen bg-[var(--bg-canvas)] flex flex-col items-center justify-center text-[var(--text-muted)] gap-3">
+        <AppLogo variant="symbol" size="lg" priority />
+        <div className="flex items-center gap-2">
+          <Loader2 className="w-5 h-5 text-[var(--accent-primary)] animate-spin" />
+          <p className="text-sm font-medium text-[var(--text-primary)]">
+            Connecting to App360 Network NOC...
+          </p>
+        </div>
       </div>
     );
   }
@@ -73,7 +77,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
+    <div className="relative min-h-screen text-[var(--text-primary)] flex">
+      {/* Ambient Atmospheric Mesh for Frosted Glass Refraction */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div className="absolute -top-32 left-1/4 h-[420px] w-[420px] rounded-full bg-violet-500/[0.08] dark:bg-violet-500/[0.16] blur-[110px]" />
+        <div className="absolute top-1/3 -right-24 h-[380px] w-[380px] rounded-full bg-sky-400/[0.07] dark:bg-sky-500/[0.10] blur-[110px]" />
+        <div className="absolute -bottom-32 left-1/3 h-[360px] w-[360px] rounded-full bg-indigo-500/[0.06] dark:bg-purple-600/[0.14] blur-[120px]" />
+      </div>
+
       {/* Collapsible Responsive Sidebar */}
       <Sidebar
         collapsed={sidebarCollapsed}
@@ -84,7 +98,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* Main Content Container */}
       <div
-        className={`flex-1 flex flex-col min-w-0 min-h-screen bg-[var(--bg-canvas)] transition-all duration-200 ${
+        className={`flex-1 flex flex-col min-w-0 min-h-screen transition-all duration-200 ${
           sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
         }`}
       >

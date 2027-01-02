@@ -11,8 +11,14 @@ const { initSocketServer, closeSocketServer } = require('./websocket/socketServe
 
 let server;
 let httpServer;
+let dbRetryTimer = null;
 
-const startServer = async () => {
+const initializeDatabaseAndServices = async (attempt = 1) => {
+  if (!config.MONGODB_URI) {
+    console.error('❌ Skipping database bootstrap: MONGODB_URI is not configured.');
+    return;
+  }
+
   try {
     // 1. Connect to MongoDB
     await connectDatabase();
@@ -29,13 +35,29 @@ const startServer = async () => {
     // 5. Correlate any unlinked historical alarms
     const unlinkedResult = await correlationService.processUnlinkedAlarms();
     if (unlinkedResult.processedCount > 0) {
-      console.log(`🔗 Correlated ${unlinkedResult.processedCount} unlinked alarms on startup (${unlinkedResult.createdCount} events created, ${unlinkedResult.updatedCount} updated).`);
+      console.log(
+        `🔗 Correlated ${unlinkedResult.processedCount} unlinked alarms on startup (${unlinkedResult.createdCount} events created, ${unlinkedResult.updatedCount} updated).`
+      );
     }
 
     // 6. Start periodic background ingestion scheduler
     startIngestionJob();
+    console.log('✅ App360 database services and ingestion scheduler initialized.');
+  } catch (error) {
+    console.error(`❌ Database initialization error (attempt ${attempt}):`, error.message);
+    if (attempt < 5) {
+      const delayMs = Math.min(15000, attempt * 3000);
+      console.log(`⏳ Retrying MongoDB connection in ${delayMs / 1000}s...`);
+      dbRetryTimer = setTimeout(() => {
+        initializeDatabaseAndServices(attempt + 1);
+      }, delayMs);
+    }
+  }
+};
 
-    // 7. Create HTTP server instance wrapping existing Express app
+const startServer = async () => {
+  try {
+    // Bind HTTP + Socket.IO immediately so Zoho Catalyst AppSail's 10s port check always succeeds
     httpServer = http.createServer(app);
 
     httpServer.on('error', (error) => {
@@ -43,10 +65,8 @@ const startServer = async () => {
       process.exit(1);
     });
 
-    // 8. Initialize Socket.IO on the existing HTTP server
     initSocketServer(httpServer);
 
-    // 9. Start HTTP listener bound to 0.0.0.0
     server = httpServer.listen(config.PORT, config.HOST, () => {
       console.log(`=======================================================`);
       console.log(`🚀 App360 Backend running in [${config.NODE_ENV}] mode`);
@@ -57,6 +77,8 @@ const startServer = async () => {
       console.log(`🚨 Alarms API base: /api/alarms`);
       console.log(`🔌 WebSocket real-time engine initialized on port ${config.PORT}`);
       console.log(`=======================================================`);
+
+      initializeDatabaseAndServices();
     });
   } catch (error) {
     console.error('💥 Fatal error during server startup:', error);
@@ -67,6 +89,10 @@ const startServer = async () => {
 // Graceful shutdown handling
 const gracefulShutdown = async (signal) => {
   console.log(`\n🛑 Received ${signal}. Gracefully shutting down App360 HTTP server...`);
+  if (dbRetryTimer) {
+    clearTimeout(dbRetryTimer);
+    dbRetryTimer = null;
+  }
   stopIngestionJob();
   await closeSocketServer();
 

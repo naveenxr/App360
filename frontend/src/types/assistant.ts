@@ -12,6 +12,12 @@ export type AssistantIntent =
   | 'USER_DIRECTORY_LOOKUP'
   | 'ROLE_PERMISSION_LOOKUP'
   | 'AUDIT_LOG_LOOKUP'
+  | 'REPORT_SUBMISSION'
+  | 'REPORT_CONFIRM_SUBMIT'
+  | 'REPORT_CANCEL'
+  | 'MY_REPORTS_LOOKUP'
+  | 'DASHBOARD_METRIC_ANALYSIS'
+  | 'VISION_ANALYSIS'
   | 'OUT_OF_SCOPE'
   | 'NO_DATA';
 
@@ -147,6 +153,20 @@ export interface AssistantNavigationBlock {
   autoNavigate?: boolean;
 }
 
+export interface AssistantProposedReport {
+  proposalId: string;
+  reportType: 'BUG' | 'FEATURE_SUGGESTION';
+  title: string;
+  description: string;
+  affectedModule: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  sourceRoute?: string;
+  status: 'PENDING' | 'SUBMITTED' | 'CANCELLED' | 'FAILED';
+  submittedReportId?: string;
+  submittedStatus?: string;
+  executionMessage?: string;
+}
+
 export interface AssistantStructuredPayload {
   summary: string;
   confirmedFacts: ConfirmedFactItem[];
@@ -159,6 +179,15 @@ export interface AssistantStructuredPayload {
   navigation?: AssistantNavigationBlock;
   suggestedActions?: string[];
   proposedActions?: AssistantProposedAction[];
+  proposedReport?: AssistantProposedReport;
+}
+
+export interface AssistantMetricContext {
+  cardId: string;
+  metricName: string;
+  displayValue?: string | number;
+  subtitle?: string;
+  timeRange?: string;
 }
 
 export interface AssistantPageContext {
@@ -167,10 +196,41 @@ export interface AssistantPageContext {
   deviceId?: string;
   alarmId?: string;
   eventId?: string;
+  metricContext?: AssistantMetricContext;
+}
+
+export type CopilotImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export interface AssistantImageReference {
+  imageId: string;
+  fileName: string;
+  mimeType: CopilotImageMimeType;
+  sizeBytes: number;
+  url: string;
+  previewDataUrl?: string;
+}
+
+export interface AssistantConversationSummary {
+  conversationId: string;
+  title: string;
+  lastMessagePreview?: string;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PendingCopilotImage {
+  fileName: string;
+  mimeType: CopilotImageMimeType;
+  sizeBytes: number;
+  dataUrl: string;
 }
 
 export interface AssistantQueryRequest {
   message: string;
+  conversationId?: string;
+  imageId?: string;
+  imageAttachment?: PendingCopilotImage;
   context?: AssistantPageContext;
   history?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
@@ -192,6 +252,11 @@ export interface AssistantQueryResponse {
   intent: AssistantIntent;
   outOfScope: boolean;
   noData: boolean;
+  conversationId?: string;
+  conversationTitle?: string;
+  userMessageId?: string;
+  assistantMessageId?: string;
+  userImageReference?: AssistantImageReference;
   structured?: AssistantStructuredPayload | null;
   model?: string | null;
   cached?: boolean;
@@ -221,8 +286,11 @@ export interface AssistantActionDecisionResponse {
 
 export interface AssistantMessage {
   id: string;
+  messageId?: string;
+  conversationId?: string;
   role: 'user' | 'assistant';
   content: string;
+  imageReference?: AssistantImageReference | null;
   timestamp: string;
   intent?: AssistantIntent;
   outOfScope?: boolean;
@@ -238,6 +306,10 @@ export interface AssistantCapabilities {
   strictScope: boolean;
   mistralConfigured: boolean;
   model: string;
+  visionSupported?: boolean;
+  visionModel?: string;
+  allowedImageTypes?: string[];
+  maxImageSizeBytes?: number;
   role: string;
   canReadAlarms: boolean;
   canReadMap: boolean;

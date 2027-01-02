@@ -7,6 +7,7 @@ import EmptyState from '../../components/common/EmptyState';
 import Badge from '../../components/common/Badge';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
+import Reveal from '../../components/ui/Reveal';
 import { DataTableContainer } from '../../components/ui/DataTable';
 import { LoadingState, ErrorBanner } from '../../components/ui/StatusStates';
 import { useAuth } from '../../context/AuthContext';
@@ -115,7 +116,7 @@ export default function ApiSourcesPage() {
       {triggerError && <ErrorBanner title="Ingestion Cycle Failed" message={triggerError} />}
 
       {lastBatchResult && (
-        <div className="p-4 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs shadow-[var(--shadow-card)]">
+        <div className="p-4 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs shadow-[var(--shadow-card)] animate-toast-in">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-[var(--status-success-border)]">
             <div className="flex items-center gap-2 font-semibold">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -146,12 +147,12 @@ export default function ApiSourcesPage() {
         </div>
       )}
 
-      {/* Ingestion Sources Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {sources.map((s) => (
+      {/* Ingestion Sources Cards (12-column grid) */}
+      <div className="grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-5">
+        {sources.map((s, idx) => (
+          <Reveal key={s.id} delayMs={idx * 70} className="md:col-span-4 lg:col-span-4">
           <div
-            key={s.id}
-            className="p-5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col justify-between shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all"
+            className="p-5 rounded-2xl glass-surface glass-interactive flex flex-col justify-between hover:-translate-y-[1px] h-full"
           >
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -163,8 +164,8 @@ export default function ApiSourcesPage() {
                   <span>Online</span>
                 </span>
               </div>
-              <h4 className="text-sm font-semibold text-[var(--text-primary)] mb-1">{s.name}</h4>
-              <p className="text-xs text-[var(--text-muted)] leading-relaxed mb-4">{s.description}</p>
+              <h4 className="type-card-title text-[var(--text-primary)] mb-1">{s.name}</h4>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed mb-4">{s.description}</p>
             </div>
 
             <div className="pt-3 border-t border-[var(--border-default)] text-[11px] text-[var(--text-muted)] flex items-center justify-between">
@@ -175,15 +176,17 @@ export default function ApiSourcesPage() {
               </span>
             </div>
           </div>
+          </Reveal>
         ))}
       </div>
 
       {/* Ingestion Audit Trail */}
+      <Reveal delayMs={120} asSection>
       <DataTableContainer>
         <div className="px-5 py-4 border-b border-[var(--border-default)] bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <History className="w-4 h-4 text-[var(--accent-primary)]" />
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Ingestion Audit Execution Logs</h3>
+            <h3 className="type-card-title text-[var(--text-primary)]">Ingestion Audit Execution Logs</h3>
           </div>
           <span className="text-xs text-[var(--text-muted)] hidden sm:inline">Persistent Vault (ingestion_logs)</span>
         </div>
@@ -199,20 +202,20 @@ export default function ApiSourcesPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[var(--bg-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-[var(--bg-subtle)] text-xs uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
                 <tr>
-                  <th className="py-3 px-4">Batch ID</th>
-                  <th className="py-3 px-4">Triggered By</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Telemetry Counts</th>
-                  <th className="py-3 px-4">Execution Time</th>
-                  <th className="py-3 px-4">Timestamp</th>
+                  <th className="py-3.5 px-4">Batch ID</th>
+                  <th className="py-3.5 px-4">Triggered By</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4">Telemetry Counts</th>
+                  <th className="py-3.5 px-4">Execution Time</th>
+                  <th className="py-3.5 px-4">Timestamp</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-default)] font-mono text-[var(--text-primary)]">
                 {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                  <tr key={log.id} className="hover:bg-[var(--bg-hover)] transition-colors">
                     <td className="py-2.5 px-4 font-semibold whitespace-nowrap">{log.batchId}</td>
                     <td className="py-2.5 px-4 font-sans text-xs">
                       <span className="px-2 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)] border border-[var(--border-default)]">
@@ -240,6 +243,7 @@ export default function ApiSourcesPage() {
           </div>
         )}
       </DataTableContainer>
+      </Reveal>
     </div>
   );
 }

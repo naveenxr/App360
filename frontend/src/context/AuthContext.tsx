@@ -12,6 +12,7 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  updateAvatar: (avatar: string) => Promise<void>;
   hasPermission: (moduleName: string, action: 'create' | 'read' | 'update' | 'delete') => boolean;
 }
 
@@ -31,6 +32,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (storedToken && storedUser) {
         setToken(storedToken);
         setUser(storedUser);
+        // Sync latest avatar & role profile silently
+        authService
+          .getMe()
+          .then((freshUser) => {
+            const rawFresh = freshUser as unknown as {
+              id: string;
+              name: string;
+              email: string;
+              avatar?: string;
+              isActive: boolean;
+              roleId?: User['role'];
+              role?: User['role'];
+            };
+            const mergedUser: User = {
+              id: rawFresh.id,
+              name: rawFresh.name,
+              email: rawFresh.email,
+              avatar: rawFresh.avatar ?? storedUser.avatar,
+              isActive: rawFresh.isActive,
+              role: rawFresh.role || rawFresh.roleId || storedUser.role,
+            };
+            setUser(mergedUser);
+            localStorage.setItem('app360_user', JSON.stringify(mergedUser));
+          })
+          .catch(() => {
+            // Keep restored session on network hiccup
+          });
       }
     } catch (e) {
       console.error('Failed to restore auth session:', e);
@@ -57,6 +85,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       window.location.href = '/login';
     }
+  }, []);
+
+  const updateAvatar = useCallback(async (avatar: string) => {
+    const updatedUser = await authService.updateAvatar(avatar);
+    setUser(updatedUser);
   }, []);
 
   const role: UserRole | null = (
@@ -90,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         logout,
+        updateAvatar,
         hasPermission
       }}
     >

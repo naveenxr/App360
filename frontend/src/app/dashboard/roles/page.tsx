@@ -9,6 +9,7 @@ import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/ui/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
+import Reveal from '../../../components/ui/Reveal';
 import { FieldLabel, Input, Textarea } from '../../../components/ui/FormControls';
 import { LoadingState, ErrorBanner } from '../../../components/ui/StatusStates';
 import {
@@ -176,17 +177,18 @@ export default function RolesManagementPage() {
       {isLoading ? (
         <LoadingState label="Loading enterprise security roles..." className="py-24" />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {roles.map((r) => {
+        <div className="grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-5">
+          {roles.map((r, index) => {
             const roleId = r.id || (r as unknown as { _id?: string })._id || '';
             const isSystemRole = r.isSystemRole || ['ADMIN', 'ENGINEER', 'VIEWER'].includes(r.name);
             const activePermCount = countActivePermissions(r.permissions);
 
             return (
-              <Card
-                key={roleId}
-                className="p-5 hover:border-[var(--accent-primary)]/50 transition-all flex flex-col justify-between"
-              >
+              <Reveal key={roleId} delayMs={Math.min(index, 6) * 50} className="md:col-span-4 lg:col-span-4 flex">
+                <Card
+                  interactive
+                  className="w-full p-5 flex flex-col justify-between"
+                >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2.5">
@@ -194,7 +196,7 @@ export default function RolesManagementPage() {
                         <KeyRound className="w-4 h-4" />
                       </div>
                       <div>
-                        <h3 className="font-bold text-sm text-[var(--text-primary)] flex items-center gap-1.5">
+                        <h3 className="type-card-title flex items-center gap-1.5">
                           <span>{r.name}</span>
                           {isSystemRole && (
                             <span title="System-Critical Role Protected from Deletion">
@@ -267,7 +269,8 @@ export default function RolesManagementPage() {
                     </button>
                   )}
                 </div>
-              </Card>
+                </Card>
+              </Reveal>
             );
           })}
         </div>

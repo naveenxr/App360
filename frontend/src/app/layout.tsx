@@ -12,6 +12,14 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: 'App360 – Carrier-Grade Network Monitoring & AIOps Platform',
   description: 'Enterprise Network Telemetry Ingestion, AIOps Alarm Correlation and Dynamic RBAC Platform',
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '32x32' },
+      { url: '/brand/app360-icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    apple: [{ url: '/brand/apple-touch-icon.png', type: 'image/png', sizes: '180x180' }],
+    shortcut: ['/favicon.ico'],
+  },
 };
 
 const THEME_INIT_SCRIPT = `

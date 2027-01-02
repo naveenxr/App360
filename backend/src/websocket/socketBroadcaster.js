@@ -143,12 +143,83 @@ const broadcastIncidentUpdated = (incidentDoc) => {
   );
 };
 
+/**
+ * Broadcasts newly submitted report to Admin role room (never includes sensitive/admin-only fields).
+ */
+const broadcastReportCreated = (reportPayload) => {
+  if (!reportPayload || !reportPayload.reportId) return;
+  const safePayload = {
+    reportId: reportPayload.reportId,
+    reportType: reportPayload.reportType,
+    title: reportPayload.title,
+    affectedModule: reportPayload.affectedModule,
+    priority: reportPayload.priority,
+    status: reportPayload.status,
+    reporterId: reportPayload.reporterId,
+    reporterName: reportPayload.reporterName,
+    reporterRole: reportPayload.reporterRole,
+    createdAt: reportPayload.createdAt
+  };
+
+  safeEmit(`${ROOMS.ROLE_PREFIX}ADMIN`, SERVER_EVENTS.REPORT_CREATED, safePayload);
+  safeEmit(`${ROOMS.ROLE_PREFIX}ADMIN`, SERVER_EVENTS.NOTIFICATION_NEW, {
+    type: 'REPORT_CREATED',
+    title: `New ${reportPayload.reportType === 'BUG' ? 'Bug Report' : 'Feature Suggestion'}: ${reportPayload.reportId}`,
+    message: `${reportPayload.reporterName}: ${reportPayload.title}`,
+    reportId: reportPayload.reportId,
+    href: '/settings#feedback-reports',
+    timestamp: new Date().toISOString()
+  });
+};
+
+/**
+ * Broadcasts report lifecycle status updates to the reporter and Admin room.
+ * Strictly excludes internal adminNotes.
+ */
+const broadcastReportStatusUpdated = (reportPayload) => {
+  if (!reportPayload || !reportPayload.reportId) return;
+  const safePayload = {
+    reportId: reportPayload.reportId,
+    reportType: reportPayload.reportType,
+    title: reportPayload.title,
+    affectedModule: reportPayload.affectedModule,
+    priority: reportPayload.priority,
+    previousStatus: reportPayload.previousStatus,
+    newStatus: reportPayload.newStatus,
+    status: reportPayload.status,
+    resolutionNotes: reportPayload.resolutionNotes || '',
+    updatedBy: reportPayload.updatedBy || 'Administrator',
+    updatedAt: reportPayload.updatedAt
+  };
+
+  const rooms = [`${ROOMS.ROLE_PREFIX}ADMIN`];
+  if (reportPayload.reporterId) {
+    rooms.push(`${ROOMS.USER_PREFIX}${reportPayload.reporterId}`);
+  }
+
+  safeEmit(rooms, SERVER_EVENTS.REPORT_STATUS_UPDATED, safePayload);
+
+  if (reportPayload.reporterId) {
+    safeEmit(`${ROOMS.USER_PREFIX}${reportPayload.reporterId}`, SERVER_EVENTS.NOTIFICATION_NEW, {
+      type: 'REPORT_STATUS_UPDATED',
+      title: `Report ${reportPayload.reportId} is now ${reportPayload.newStatus.replace('_', ' ')}`,
+      message: `${reportPayload.title}${reportPayload.resolutionNotes ? ` — ${reportPayload.resolutionNotes}` : ''}`,
+      reportId: reportPayload.reportId,
+      status: reportPayload.newStatus,
+      href: '/settings#feedback-reports',
+      timestamp: new Date().toISOString()
+    });
+  }
+};
+
 module.exports = {
   sanitizeAlarmPayload,
   sanitizeIncidentPayload,
   broadcastAlarmNew,
   broadcastAlarmUpdated,
   broadcastIncidentCreated,
-  broadcastIncidentUpdated
+  broadcastIncidentUpdated,
+  broadcastReportCreated,
+  broadcastReportStatusUpdated
 };
 

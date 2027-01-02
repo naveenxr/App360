@@ -1,20 +1,17 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import AppLogo from '../../components/common/AppLogo';
 import {
-  Activity,
   Lock,
   Mail,
   AlertCircle,
   Loader2,
   CheckCircle2,
-  Shield,
-  Wifi,
-  Server,
-  Radio,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -240,119 +237,71 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Left Panel: NOC Constellation Canvas */}
+    <div className="min-h-screen relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-10 text-[var(--text-primary)] bg-[#0E0D1D]">
+      {/* Official Cyber Cloud Operations Background Image */}
+      <Image
+        src="/brand/login-bg.jpg"
+        alt=""
+        fill
+        priority
+        unoptimized
+        aria-hidden="true"
+        className="object-cover object-center select-none pointer-events-none"
+      />
+
+      {/* Subtle Dark Edge Vignette Only (keeps uploaded background crisp in both Light and Dark themes) */}
       <div
-        className="hidden lg:flex lg:flex-1 relative overflow-hidden flex-col justify-between p-12 border-r border-[#3B3555]"
-        style={{
-          background: 'linear-gradient(145deg, #121122 0%, #17152B 55%, #24213D 100%)',
-        }}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C0B1A]/48 via-[#0C0B1A]/12 to-[#0C0B1A]/68"
+      />
+
+      {/* Subtle Ambient Network Particle Layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-35"
       >
         <NetworkCanvas />
-
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-xl bg-[#7C3AED] flex items-center justify-center shadow-lg shadow-[#7C3AED]/30">
-              <Activity className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <span className="text-[#F5F3FF] font-bold text-lg tracking-tight">App360</span>
-              <p className="text-[#C4B5FD]/80 text-[11px] font-medium tracking-wider uppercase">
-                Carrier-grade NOC Platform
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative z-10 space-y-5 max-w-lg">
-          <h2 className="text-[#F5F3FF] text-3xl font-bold leading-tight">
-            Enterprise Network <br />
-            <span className="text-[#A78BFA]">Operations & AIOps</span>
-          </h2>
-
-          <div className="grid grid-cols-1 gap-3.5 pt-2">
-            {[
-              {
-                icon: <Wifi className="w-4 h-4" />,
-                title: 'Multi-Source Telemetry',
-                desc: 'SolarWinds, OpenNMS & Cloud Agent ingestion with lossless raw preservation',
-              },
-              {
-                icon: <Server className="w-4 h-4" />,
-                title: 'AIOps Correlation Engine',
-                desc: '5-minute sliding window alarm coalescing & noise suppression',
-              },
-              {
-                icon: <Radio className="w-4 h-4" />,
-                title: 'Real-time Monitoring',
-                desc: 'Live Socket.IO push updates across dashboards and geospatial topology',
-              },
-              {
-                icon: <Shield className="w-4 h-4" />,
-                title: 'Dynamic RBAC & AI Copilot',
-                desc: 'MongoDB-driven authorization with Human-in-the-Loop incident governance',
-              },
-            ].map((f, i) => (
-              <div key={i} className="flex items-start gap-3">
-                <div className="mt-0.5 w-8 h-8 rounded-lg bg-[#A78BFA]/12 border border-[#A78BFA]/25 flex items-center justify-center text-[#A78BFA] shrink-0">
-                  {f.icon}
-                </div>
-                <div>
-                  <p className="text-[#F5F3FF] text-xs font-semibold">{f.title}</p>
-                  <p className="text-[#B6B0CA] text-[11px] mt-0.5">{f.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="relative z-10 grid grid-cols-3 gap-3 max-w-lg">
-          {[
-            { label: 'Monitored Sites', value: '7' },
-            { label: 'Network Devices', value: '12' },
-            { label: 'Alarm Fidelity', value: '99.9%' },
-          ].map((s, i) => (
-            <div key={i} className="rounded-lg border border-[#3B3555] bg-[#24213D]/70 p-3 text-center">
-              <p className="text-[#C4B5FD] font-bold text-lg">{s.value}</p>
-              <p className="text-[#B6B0CA] text-[10px] mt-0.5 uppercase tracking-wider">{s.label}</p>
-            </div>
-          ))}
-        </div>
       </div>
 
-      {/* Right Panel: Theme-Aware Sign-In Surface */}
-      <div className="flex-1 lg:max-w-[480px] flex flex-col justify-center items-center p-6 sm:p-10 relative bg-[var(--bg-canvas)]">
-        {/* Theme toggle top-right */}
+      {/* Subtle Violet Ambient Glow behind Center Glass Card */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute top-1/4 left-1/3 h-80 w-80 rounded-full bg-violet-500/15 blur-[110px]" />
+        <div className="absolute bottom-1/4 right-1/3 h-72 w-72 rounded-full bg-amber-400/10 blur-[110px]" />
+      </div>
+
+      {/* Top Bar: Official Transparent App360 Logo (Left) + Theme Toggle (Right) */}
+      <header className="relative z-20 w-full flex items-center justify-between gap-4">
+        <AppLogo
+          variant="horizontal"
+          size="lg"
+          framed={false}
+          invertedText
+          showTagline
+          priority
+        />
+
         <button
           type="button"
           onClick={toggleTheme}
           aria-label={isDark ? 'Switch to Light theme' : 'Switch to Dark theme'}
-          className="absolute top-5 right-5 p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] shadow-sm transition-colors"
+          className="glass-surface glass-interactive p-2.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)]"
         >
           {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
         </button>
+      </header>
 
-        {/* Mobile Brand Header */}
-        <div className="lg:hidden mb-8 text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[var(--accent-btn)] text-white shadow-md mb-3">
-            <Activity className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">App360 NOC Portal</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-1">
-            Enterprise Telemetry Ingestion & AIOps Platform
-          </p>
-        </div>
-
-        <div className="w-full max-w-[380px] bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-xl p-6 sm:p-8 shadow-[var(--shadow-card)]">
-          <div className="mb-6">
-            <h2 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">Sign In</h2>
+      {/* Dead-Center Sign-In Container */}
+      <main className="relative z-10 flex-1 w-full flex flex-col items-center justify-center py-6">
+        <div className="glass-elevated animate-reveal-up w-full max-w-[390px] rounded-2xl p-6 sm:p-8">
+          <div className="mb-6 text-center">
+            <h2 className="type-section-title">Sign In</h2>
             <p className="text-xs text-[var(--text-muted)] mt-1">
               Access your NOC console. All sessions are JWT-authenticated and RBAC-enforced.
             </p>
           </div>
 
           {error && (
-            <div className="mb-5 p-3.5 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-text)] text-xs flex items-center gap-2.5">
+            <div className="animate-toast-in mb-5 p-3.5 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-text)] text-xs flex items-center gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -372,7 +321,7 @@ export default function LoginPage() {
                   placeholder="operator@app360.internal"
                   required
                   autoComplete="email"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:ring-2 focus:ring-[var(--accent-primary)]/15 transition-all"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[var(--glass-subtle-bg)] backdrop-blur-sm border border-[var(--glass-border)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--glass-elevated-bg)] focus:ring-2 focus:ring-[var(--accent-primary)]/18 transition-all"
                 />
               </div>
             </div>
@@ -390,7 +339,7 @@ export default function LoginPage() {
                   placeholder="••••••••••••"
                   required
                   autoComplete="current-password"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:ring-2 focus:ring-[var(--accent-primary)]/15 transition-all"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[var(--glass-subtle-bg)] backdrop-blur-sm border border-[var(--glass-border)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--glass-elevated-bg)] focus:ring-2 focus:ring-[var(--accent-primary)]/18 transition-all"
                 />
               </div>
             </div>
@@ -398,7 +347,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-2.5 mt-1 rounded-lg bg-[var(--accent-btn)] hover:bg-[var(--accent-btn-hover)] text-white text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 mt-1 rounded-lg bg-[var(--accent-btn)] hover:bg-[var(--accent-btn-hover)] active:scale-[0.98] text-white text-xs font-semibold shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 <>
@@ -410,20 +359,23 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          <div className="mt-5 p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] flex items-start gap-2.5">
-            <Shield className="w-3.5 h-3.5 text-[var(--accent-primary)] mt-0.5 shrink-0" />
-            <p className="text-[11px] text-[var(--accent-soft-text)] leading-relaxed">
-              This portal enforces enterprise RBAC. Unauthorized access attempts are logged and audited.
-            </p>
-          </div>
         </div>
+      </main>
 
-        <div className="mt-8 text-center text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
-          <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success-text)]" />
+      {/* Footer Status Strip */}
+      <footer className="relative z-10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-200/80">
+        <div className="flex items-center gap-1.5">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
           <span>App360 Carrier-grade NOC &copy; 2026. Enterprise RBAC Enforced.</span>
         </div>
-      </div>
+        <div className="flex items-center gap-3 text-[10px] font-medium uppercase tracking-wider">
+          <span>7 Sites</span>
+          <span>•</span>
+          <span>12 Devices</span>
+          <span>•</span>
+          <span>99.9% Fidelity</span>
+        </div>
+      </footer>
     </div>
   );
 }

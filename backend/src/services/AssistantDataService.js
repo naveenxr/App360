@@ -111,6 +111,13 @@ class AssistantDataService {
       throw err;
     }
 
+    if (scope.intent === 'DASHBOARD_METRIC_ANALYSIS' && !permissions.canReadAlarms && !permissions.canReadEvents) {
+      const err = new Error(`Access denied. Role [${permissions.roleName}] lacks telemetry read permissions for metric analysis.`);
+      err.statusCode = 403;
+      err.code = 'FORBIDDEN';
+      throw err;
+    }
+
     if (!permissions.canReadAlarms && !permissions.canReadEvents && !permissions.canReadDashboard) {
       const err = new Error(`Access denied. Role [${permissions.roleName}] lacks telemetry read permissions.`);
       err.statusCode = 403;
@@ -312,24 +319,34 @@ class AssistantDataService {
     const isTopologyIntent = intent === 'DEVICE_SITE_LOOKUP';
     const isIncidentIntent = intent === 'INCIDENT_SUMMARY';
     const isAlertIntent = intent === 'ALERT_ANALYSIS' || intent === 'ALERT_DESCRIPTION';
+    const isMetricIntent = intent === 'DASHBOARD_METRIC_ANALYSIS';
+    const isCriticalCard =
+      isMetricIntent &&
+      (entities.metricContext?.cardId === 'critical-incidents' || entities.severity === 'CRITICAL');
+
+    if (isCriticalCard && !alarmFilter.severity) {
+      alarmFilter.severity = 'CRITICAL';
+      eventFilter.severity = 'CRITICAL';
+    }
+
     const hasFilterCriteria = Boolean(
       entities.severity || entities.status || entities.siteId || entities.deviceId || entities.todayOnly || entities.externalAlarmId
     );
-    const isGlobalCountQuery = Boolean(entities.countOnly && !hasFilterCriteria && !isTopologyIntent && !isIncidentIntent && !isAlertIntent);
+    const isGlobalCountQuery = Boolean(entities.countOnly && !hasFilterCriteria && !isTopologyIntent && !isIncidentIntent && !isAlertIntent && !isMetricIntent);
 
     const shouldFetchAlarms =
       permissions.canReadAlarms &&
       !targetAlarm &&
       !isTopologyIntent &&
       !isGlobalCountQuery &&
-      (isAlertIntent || intent === 'STATUS_QUERY' || intent === 'PREVENTION_RECOMMENDATION' || hasFilterCriteria);
+      (isAlertIntent || isMetricIntent || intent === 'STATUS_QUERY' || intent === 'PREVENTION_RECOMMENDATION' || hasFilterCriteria);
 
     const shouldFetchEvents =
       permissions.canReadEvents &&
       !targetEvent &&
       !isAlertIntent &&
       !isGlobalCountQuery &&
-      (isIncidentIntent || intent === 'PREVENTION_RECOMMENDATION' || (intent === 'STATUS_QUERY' && Boolean(entities.siteId || entities.deviceId || entities.severity || entities.status)));
+      (isIncidentIntent || isMetricIntent || intent === 'PREVENTION_RECOMMENDATION' || (intent === 'STATUS_QUERY' && Boolean(entities.siteId || entities.deviceId || entities.severity || entities.status)));
 
     const scopedSiteId = entities.siteId || targetAlarm?.siteId || targetEvent?.siteId;
     const scopedDeviceId = entities.deviceId || targetAlarm?.deviceId || targetEvent?.deviceId;
@@ -337,9 +354,9 @@ class AssistantDataService {
     const shouldFetchSites = permissions.canReadMap && (isTopologyIntent || Boolean(scopedSiteId));
     const shouldFetchDevices = permissions.canReadMap && (isTopologyIntent || Boolean(scopedDeviceId || scopedSiteId));
 
-    const alarmLimit = entities.countOnly ? 5 : isAlertIntent ? 5 : MAX_CONTEXT_ITEMS;
+    const alarmLimit = entities.countOnly ? 5 : isAlertIntent ? 5 : isMetricIntent ? 8 : MAX_CONTEXT_ITEMS;
 
-    const [alarms, events, sites, devices, correlationStats] = await Promise.all([
+    const [alarms, events, sites, devices, correlationStats, sourceBreakdown] = await Promise.all([
       shouldFetchAlarms
         ? AlarmRepository.model
             .find(alarmFilter)
@@ -353,7 +370,7 @@ class AssistantDataService {
             .find(eventFilter)
             .select('eventId siteId deviceId alarmIds correlationRule severity status firstOccurredAt lastOccurredAt notes')
             .sort({ lastOccurredAt: -1 })
-            .limit(isIncidentIntent ? 10 : MAX_CONTEXT_ITEMS)
+            .limit(isIncidentIntent ? 10 : isMetricIntent ? 8 : MAX_CONTEXT_ITEMS)
             .lean()
         : Promise.resolve([]),
       shouldFetchSites
@@ -377,7 +394,20 @@ class AssistantDataService {
             .limit(scopedDeviceId ? 1 : 15)
             .lean()
         : Promise.resolve([]),
-      permissions.canReadAlarms ? EventService.getCorrelationStats() : Promise.resolve(null)
+      permissions.canReadAlarms ? EventService.getCorrelationStats() : Promise.resolve(null),
+      isMetricIntent && permissions.canReadAlarms
+        ? AlarmRepository.model.aggregate([
+            {
+              $group: {
+                _id: '$sourceId',
+                total: { $sum: 1 },
+                active: { $sum: { $cond: [{ $eq: ['$status', 'ACTIVE'] }, 1, 0] } },
+                critical: { $sum: { $cond: [{ $eq: ['$severity', 'CRITICAL'] }, 1, 0] } }
+              }
+            },
+            { $sort: { total: -1 } }
+          ])
+        : Promise.resolve([])
     ]);
 
     if (!targetAlarm && alarms.length > 0 && isAlertIntent) {
@@ -416,15 +446,11 @@ class AssistantDataService {
       hasData = false;
     } else if ((intent === 'ALERT_ANALYSIS' || intent === 'ALERT_DESCRIPTION') && !targetAlarm && alarms.length === 0) {
       hasData = false;
-    } else if (
-      explicitFilterUsed &&
-      !targetAlarm &&
-      !targetEvent &&
-      alarms.length === 0 &&
-      events.length === 0 &&
-      sites.length === 0 &&
-      devices.length === 0
-    ) {
+    } else if (isMetricIntent) {
+      hasData = Boolean(
+        correlationStats && (correlationStats.totalAlarms > 0 || correlationStats.totalEvents > 0)
+      );
+    } else if (explicitFilterUsed && !targetAlarm && !targetEvent && alarms.length === 0 && events.length === 0 && sites.length === 0 && devices.length === 0) {
       hasData = false;
     } else if (!targetAlarm && !targetEvent && (!correlationStats || (correlationStats.totalAlarms === 0 && correlationStats.totalEvents === 0 && sites.length === 0 && devices.length === 0))) {
       hasData = false;
@@ -432,6 +458,7 @@ class AssistantDataService {
 
     // If user asked for a specific entity filter (e.g. CRITICAL alerts or today's incidents) and the matching set is 0
     if (
+      !isMetricIntent &&
       entities.severity &&
       alarms.length === 0 &&
       events.length === 0
@@ -448,7 +475,21 @@ class AssistantDataService {
       events,
       sites,
       devices,
+      metricContext: entities.metricContext || null,
+      sourceBreakdown: (sourceBreakdown || []).map((s) => ({
+        sourceId: s._id || 'UNKNOWN',
+        total: s.total || 0,
+        active: s.active || 0,
+        critical: s.critical || 0
+      })),
       stats: correlationStats,
+      dataFingerprint: [
+        targetAlarm?._id ? `A:${targetAlarm._id}:${targetAlarm.status}:${targetAlarm.repeatCount || 1}` : '',
+        targetEvent?._id ? `E:${targetEvent._id}:${targetEvent.status}:${Array.isArray(targetEvent.alarmIds) ? targetEvent.alarmIds.length : 0}` : '',
+        correlationStats ? `S:${correlationStats.totalAlarms}:${correlationStats.activeAlarms}:${correlationStats.openEvents}:${correlationStats.acknowledgedEvents}` : ''
+      ]
+        .filter(Boolean)
+        .join('|'),
       dbLatencyMs: Date.now() - startedAt
     };
   }
@@ -480,15 +521,9 @@ class AssistantDataService {
     const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
     if (reportType === 'DAILY_ALERT_SUMMARY') {
-      const [recentAlarms, fallbackAlarms, stats] = await Promise.all([
+      const [recentAlarms, stats] = await Promise.all([
         AlarmRepository.model
           .find({ ...baseAlarmFilter, timestamp: { $gte: last24h } })
-          .select('externalAlarmId siteId deviceId alarmType severity status timestamp repeatCount')
-          .sort({ timestamp: -1 })
-          .limit(25)
-          .lean(),
-        AlarmRepository.model
-          .find(baseAlarmFilter)
           .select('externalAlarmId siteId deviceId alarmType severity status timestamp repeatCount')
           .sort({ timestamp: -1 })
           .limit(25)
@@ -496,7 +531,17 @@ class AssistantDataService {
         EventService.getCorrelationStats()
       ]);
 
-      const activeSet = recentAlarms.length > 0 ? recentAlarms : fallbackAlarms;
+      // Fetch fallback historical window ONLY when last 24h returns zero matching alarms
+      const activeSet =
+        recentAlarms.length > 0
+          ? recentAlarms
+          : await AlarmRepository.model
+              .find(baseAlarmFilter)
+              .select('externalAlarmId siteId deviceId alarmType severity status timestamp repeatCount')
+              .sort({ timestamp: -1 })
+              .limit(25)
+              .lean();
+
       if (activeSet.length === 0) return { permissions, hasData: false };
 
       return {

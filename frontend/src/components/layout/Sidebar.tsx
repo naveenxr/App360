@@ -10,7 +10,6 @@ import {
   MapPin,
   Radio,
   Settings,
-  Activity,
   Users,
   KeyRound,
   Grid3X3,
@@ -21,6 +20,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import AppLogo from '../common/AppLogo';
+import UserAvatar from '../common/UserAvatar';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -116,14 +117,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Mobile Backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-sm lg:hidden"
           onClick={onCloseMobile}
         />
       )}
 
       <aside
         aria-label="Primary Navigation"
-        className={`fixed left-0 top-0 bottom-0 z-50 flex flex-col justify-between bg-[var(--bg-sidebar)] text-[var(--text-sidebar)] border-r border-[var(--border-sidebar)] shadow-[var(--shadow-card)] transition-all duration-200 ease-out select-none ${
+        className={`glass-sidebar fixed left-0 top-0 bottom-0 z-50 flex flex-col justify-between text-[var(--text-sidebar)] transition-all duration-200 ease-out select-none ${
           mobileOpen ? 'translate-x-0 w-64' : '-translate-x-full lg:translate-x-0'
         } ${collapsed ? 'lg:w-[72px]' : 'lg:w-64'}`}
       >
@@ -137,22 +138,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Link
               href="/dashboard"
               onClick={onCloseMobile}
-              className="flex items-center gap-2.5 min-w-0"
+              className="flex items-center min-w-0"
             >
-              <div className="w-8 h-8 rounded-lg bg-[var(--accent-btn)] flex items-center justify-center text-white shadow-sm shrink-0">
-                <Activity className="w-4 h-4 text-white" />
-              </div>
-              <div className={collapsed ? 'lg:hidden' : 'min-w-0'}>
-                <div className="font-bold text-[var(--text-sidebar-strong)] text-sm tracking-tight flex items-center gap-1.5">
-                  <span>App360</span>
-                  <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border border-[var(--accent-soft-border)]">
-                    AIOps
-                  </span>
-                </div>
-                <p className="text-[10px] text-[var(--text-sidebar)] truncate">
-                  Carrier NOC Platform
-                </p>
-              </div>
+              {collapsed ? (
+                <AppLogo variant="symbol" size="sm" priority />
+              ) : (
+                <AppLogo
+                  variant="horizontal"
+                  size="sm"
+                  showTagline
+                  badgeText="AIOps"
+                  priority
+                />
+              )}
             </Link>
 
             {/* Desktop Collapse Button */}
@@ -204,10 +202,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Footer Operator Role & Engine Card */}
         <div className="p-3 border-t border-[var(--border-sidebar)] bg-[var(--bg-sidebar-header)] shrink-0 space-y-2.5">
           {!collapsed && (
-            <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)]">
-              <div className="w-7 h-7 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-[var(--accent-soft-text)] font-bold text-xs flex items-center justify-center shrink-0">
-                {user?.name ? user.name.charAt(0).toUpperCase() : 'O'}
-              </div>
+            <Link
+              href="/settings"
+              onClick={onCloseMobile}
+              className="glass-subtle flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:border-[var(--glass-border-hover)] transition-colors"
+            >
+              <UserAvatar
+                name={user?.name}
+                email={user?.email}
+                avatar={user?.avatar}
+                size="sm"
+                showStatusDot
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-semibold text-[var(--text-primary)] truncate">
                   {user?.name || 'Operator'}
@@ -216,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {role || 'ADMIN'}
                 </p>
               </div>
-            </div>
+            </Link>
           )}
 
           <div

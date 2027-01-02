@@ -33,6 +33,17 @@ const envSchema = z.object({
   MISTRAL_API_KEY: z.string().optional().default(''),
   MISTRAL_API_URL: z.string().default('https://api.mistral.ai/v1/chat/completions'),
   MISTRAL_MODEL: z.string().default('mistral-small-latest'),
+  MISTRAL_VISION_MODEL: z.string().default('pixtral-12b-2409'),
+  MISTRAL_VISION_ENABLED: z
+    .string()
+    .default('true')
+    .transform((val) => val === 'true'),
+  VISION_API_URL: z.string().optional().default(''),
+  VISION_API_KEY: z.string().optional().default(''),
+  VISION_ALLOW_EXTERNAL: z
+    .string()
+    .default('false')
+    .transform((val) => val === 'true'),
   MISTRAL_TIMEOUT_MS: z
     .string()
     .default('20000')
@@ -73,8 +84,7 @@ const resolvedMongoUri =
   (!isProduction ? parsedEnv.data.MONGO_URI?.trim() || 'mongodb://127.0.0.1:27017/app360' : '');
 
 if (isProduction && !resolvedMongoUri) {
-  console.error('❌ MONGODB_URI environment variable is required in production. Configure your MongoDB Atlas URI in Catalyst AppSail.');
-  process.exit(1);
+  console.error('❌ [Startup] MONGODB_URI environment variable is missing in production. Configure MongoDB Atlas URI in Catalyst AppSail environment variables.');
 }
 
 const config = {

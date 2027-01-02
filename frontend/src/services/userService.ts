@@ -51,6 +51,7 @@ export const userService = {
     email: string;
     password: string;
     roleId: string;
+    avatar?: string;
   }): Promise<ManagedUser> {
     const res = await apiClient.post<{ success: boolean; data: ManagedUser }>('/users', payload);
     return res.data.data;
@@ -63,6 +64,7 @@ export const userService = {
       email?: string;
       roleId?: string;
       password?: string;
+      avatar?: string;
     }
   ): Promise<ManagedUser> {
     const res = await apiClient.put<{ success: boolean; data: ManagedUser }>(`/users/${id}`, payload);

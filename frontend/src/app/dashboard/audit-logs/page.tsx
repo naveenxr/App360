@@ -4,9 +4,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import auditService from '../../../services/auditService';
 import { AuditLogItem } from '../../../types/rbac';
 import Modal from '../../../components/common/Modal';
+import UserAvatar from '../../../components/common/UserAvatar';
 import PageHeader from '../../../components/ui/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
+import Reveal from '../../../components/ui/Reveal';
 import { Input, Select } from '../../../components/ui/FormControls';
 import { DataTableContainer, PaginationFooter } from '../../../components/ui/DataTable';
 import { LoadingState } from '../../../components/ui/StatusStates';
@@ -30,6 +32,10 @@ const ACTIONS_LIST = [
   'AI_ACTION_APPROVED',
   'AI_ACTION_REJECTED',
   'AI_ACTION_EXECUTED',
+  'REPORT_CREATED',
+  'REPORT_STATUS_UPDATED',
+  'REPORT_NOTES_UPDATED',
+  'PROFILE_AVATAR_UPDATED',
 ];
 
 export default function AuditLogsPage() {
@@ -79,9 +85,11 @@ export default function AuditLogsPage() {
       case 'USER_CREATED':
       case 'ROLE_CREATED':
       case 'AI_ACTION_EXECUTED':
+      case 'REPORT_CREATED':
         return 'bg-[var(--status-success-bg)] text-[var(--status-success-text)] border-[var(--status-success-border)]';
       case 'USER_ACTIVATED':
       case 'AI_ACTION_APPROVED':
+      case 'REPORT_STATUS_UPDATED':
         return 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border-[var(--accent-soft-border)]';
       case 'USER_DEACTIVATED':
       case 'AI_ACTION_REJECTED':
@@ -91,6 +99,8 @@ export default function AuditLogsPage() {
         return 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/25';
       case 'USER_UPDATED':
       case 'ROLE_UPDATED':
+      case 'REPORT_NOTES_UPDATED':
+      case 'PROFILE_AVATAR_UPDATED':
       default:
         return 'bg-[var(--status-minor-bg)] text-[var(--status-minor-text)] border-[var(--status-minor-border)]';
     }
@@ -125,80 +135,84 @@ export default function AuditLogsPage() {
       />
 
       {/* Filter Toolbar */}
-      <Card className="p-4 flex flex-col md:flex-row items-center gap-3 text-xs">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
-            type="text"
-            placeholder="Search by actor name, email or target..."
-            value={search}
+      <Reveal delayMs={40}>
+        <Card className="p-4 grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 items-center gap-3 text-[13px]">
+          <div className="relative md:col-span-4 lg:col-span-6 w-full">
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Search by actor name, email or target..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="pl-9"
+            />
+          </div>
+
+          <Select
+            value={actionFilter}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setActionFilter(e.target.value);
               setPage(1);
             }}
-            className="pl-9"
-          />
-        </div>
+            className="md:col-span-2 lg:col-span-3 w-full"
+          >
+            <option value="">All Action Types</option>
+            {ACTIONS_LIST.map((act) => (
+              <option key={act} value={act}>
+                {act}
+              </option>
+            ))}
+          </Select>
 
-        <Select
-          value={actionFilter}
-          onChange={(e) => {
-            setActionFilter(e.target.value);
-            setPage(1);
-          }}
-          className="w-full md:w-52"
-        >
-          <option value="">All Action Types</option>
-          {ACTIONS_LIST.map((act) => (
-            <option key={act} value={act}>
-              {act}
-            </option>
-          ))}
-        </Select>
-
-        <Select
-          value={targetTypeFilter}
-          onChange={(e) => {
-            setTargetTypeFilter(e.target.value);
-            setPage(1);
-          }}
-          className="w-full md:w-44"
-        >
-          <option value="">All Target Types</option>
-          <option value="USER">USER</option>
-          <option value="ROLE">ROLE</option>
-          <option value="PERMISSION">PERMISSION</option>
-          <option value="EVENT">EVENT</option>
-        </Select>
-      </Card>
+          <Select
+            value={targetTypeFilter}
+            onChange={(e) => {
+              setTargetTypeFilter(e.target.value);
+              setPage(1);
+            }}
+            className="md:col-span-2 lg:col-span-3 w-full"
+          >
+            <option value="">All Target Types</option>
+            <option value="USER">USER</option>
+            <option value="ROLE">ROLE</option>
+            <option value="PERMISSION">PERMISSION</option>
+            <option value="EVENT">EVENT</option>
+            <option value="REPORT">REPORT</option>
+          </Select>
+        </Card>
+      </Reveal>
 
       {/* Audit Table */}
-      <DataTableContainer>
-        {isLoading ? (
-          <LoadingState label="Querying administrative audit records..." />
-        ) : logs.length === 0 ? (
-          <div className="py-16 text-center text-[var(--text-muted)] text-xs">
-            No administrative audit records found matching your filter criteria.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] font-semibold uppercase tracking-wider text-[10px]">
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4">Administrative Actor</th>
-                  <th className="py-3 px-4">Action Event</th>
-                  <th className="py-3 px-4">Target Entity</th>
-                  <th className="py-3 px-4">Origin IP</th>
-                  <th className="py-3 px-4 text-right">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
-                {logs.map((log) => {
-                  const logId = log.id || log._id || '';
+      <Reveal delayMs={90}>
+        <DataTableContainer>
+          {isLoading ? (
+            <LoadingState label="Querying administrative audit records..." />
+          ) : logs.length === 0 ? (
+            <div className="py-16 text-center text-[var(--text-muted)] text-xs">
+              No administrative audit records found matching your filter criteria.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] font-semibold uppercase tracking-wider text-[11px]">
+                    <th className="py-3 px-4">Timestamp</th>
+                    <th className="py-3 px-4">Administrative Actor</th>
+                    <th className="py-3 px-4">Action Event</th>
+                    <th className="py-3 px-4">Target Entity</th>
+                    <th className="py-3 px-4">Origin IP</th>
+                    <th className="py-3 px-4 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
+                  {logs.map((log) => {
+                    const logId = log.id || log._id || '';
 
-                  return (
-                    <tr key={logId} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    return (
+                      <tr key={logId} className="hover:bg-[var(--bg-hover)] transition-colors">
                       <td className="py-3 px-4 text-[var(--text-muted)] font-mono text-[11px] whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" />
@@ -207,9 +221,16 @@ export default function AuditLogsPage() {
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
-                          <div className="w-6 h-6 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] flex items-center justify-center text-[var(--accent-primary)] font-bold text-[10px] shrink-0">
-                            {log.actorName?.charAt(0).toUpperCase() || 'A'}
-                          </div>
+                          <UserAvatar
+                            name={log.actorName}
+                            email={log.actorEmail}
+                            avatar={
+                              typeof log.actorId === 'object' && log.actorId !== null
+                                ? (log.actorId as { avatar?: string }).avatar
+                                : undefined
+                            }
+                            size="xs"
+                          />
                           <div>
                             <p className="font-semibold text-[var(--text-primary)]">{log.actorName}</p>
                             <p className="text-[10px] text-[var(--text-muted)] font-mono">
@@ -262,7 +283,8 @@ export default function AuditLogsPage() {
           itemLabel="recorded events"
           onPageChange={(nextPage) => setPage(nextPage)}
         />
-      </DataTableContainer>
+        </DataTableContainer>
+      </Reveal>
 
       {/* JSON Audit Drill-Down Modal */}
       <Modal

@@ -15,15 +15,15 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--accent-btn)] hover:bg-[var(--accent-btn-hover)] text-white border border-transparent shadow-sm',
+    'bg-[var(--accent-btn)] hover:bg-[var(--accent-btn-hover)] text-white border border-white/15 shadow-[0_6px_18px_-4px_rgba(124,58,237,0.45)]',
   secondary:
-    'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-default)] hover:border-[var(--border-strong)] shadow-sm',
+    'bg-[var(--glass-bg)] backdrop-blur-md hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--glass-border)] hover:border-[var(--glass-border-hover)] shadow-sm',
   ghost:
     'bg-transparent hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] border border-transparent',
   danger:
-    'bg-[#DC2626] hover:bg-[#B91C1C] text-white border border-transparent shadow-sm',
+    'bg-[#DC2626] hover:bg-[#B91C1C] text-white border border-white/15 shadow-[0_6px_18px_-4px_rgba(220,38,38,0.38)]',
   success:
-    'bg-[#16A34A] hover:bg-[#15803D] text-white border border-transparent shadow-sm',
+    'bg-[#16A34A] hover:bg-[#15803D] text-white border border-white/15 shadow-[0_6px_18px_-4px_rgba(22,163,74,0.38)]',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -45,7 +45,7 @@ export const Button: React.FC<ButtonProps> = ({
   return (
     <button
       disabled={disabled || isLoading}
-      className={`inline-flex items-center justify-center font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/40 disabled:opacity-50 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-semibold transition-all duration-150 hover:-translate-y-[0.5px] active:scale-[0.98] disabled:hover:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]/45 disabled:opacity-50 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
       {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : leftIcon}

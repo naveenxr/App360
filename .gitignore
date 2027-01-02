@@ -5,6 +5,7 @@ node_modules/
 
 # Testing
 coverage/
+backend/storage/
 
 # Next.js build output
 .next/

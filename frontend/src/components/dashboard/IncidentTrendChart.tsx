@@ -12,12 +12,14 @@ import {
 } from 'recharts';
 import { Alarm, SeverityLevel } from '../../types/alarm';
 import { useTheme } from '../../context/ThemeContext';
+import ContextualAiButton from '../assistant/ContextualAiButton';
 
 interface IncidentTrendChartProps {
   recentAlarms: Alarm[];
   distribution: Record<SeverityLevel, number>;
   totalAlarms: number;
   totalEvents: number;
+  onExplainAi?: () => void;
 }
 
 interface TrendPoint {
@@ -35,7 +37,7 @@ interface ChartTooltipProps {
 const CustomTooltip = ({ active, payload, label }: ChartTooltipProps) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-[var(--chart-tooltip-bg)] border border-[var(--chart-tooltip-border)] rounded-lg px-3 py-2.5 shadow-md text-xs space-y-1">
+      <div className="backdrop-blur-md bg-[var(--chart-tooltip-bg)] border border-[var(--chart-tooltip-border)] rounded-xl px-3 py-2.5 shadow-[var(--shadow-dropdown)] text-xs space-y-1">
         <p className="font-semibold text-[var(--text-primary)] border-b border-[var(--border-default)] pb-1">
           {label}
         </p>
@@ -59,6 +61,7 @@ export const IncidentTrendChart: React.FC<IncidentTrendChartProps> = ({
   distribution,
   totalAlarms,
   totalEvents,
+  onExplainAi,
 }) => {
   const { isDark } = useTheme();
   const primaryChartAccent = isDark ? '#A78BFA' : '#7C3AED';
@@ -104,10 +107,10 @@ export const IncidentTrendChart: React.FC<IncidentTrendChartProps> = ({
     totalAlarms > 0 ? Math.max(0, Math.round(((totalAlarms - totalEvents) / totalAlarms) * 100)) : 0;
 
   return (
-    <div className="p-5 sm:p-6 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] h-full flex flex-col">
+    <div className="p-5 sm:p-6 rounded-2xl glass-surface glass-interactive h-full flex flex-col">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
         <div>
-          <h4 className="text-sm font-semibold text-[var(--text-primary)]">Telemetry Ingestion Trend</h4>
+          <h4 className="type-card-title text-[var(--text-primary)]">Telemetry Ingestion Trend</h4>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">
             Alarm volume vs. critical escalations across 30-minute windows
           </p>
@@ -128,6 +131,13 @@ export const IncidentTrendChart: React.FC<IncidentTrendChartProps> = ({
           <span className="px-2.5 py-0.5 rounded-full bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] font-semibold">
             {suppressionRatio}% Suppressed
           </span>
+          {onExplainAi && (
+            <ContextualAiButton
+              onClick={() => onExplainAi()}
+              ariaLabel="Explain Telemetry Ingestion Trend with AI"
+              tooltip="Explain with AI"
+            />
+          )}
         </div>
       </div>
 

@@ -8,6 +8,7 @@ import Modal from '../../../components/common/Modal';
 import PageHeader from '../../../components/ui/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
+import Reveal from '../../../components/ui/Reveal';
 import { Select } from '../../../components/ui/FormControls';
 import { DataTableContainer } from '../../../components/ui/DataTable';
 import { LoadingState, ErrorBanner } from '../../../components/ui/StatusStates';
@@ -344,7 +345,7 @@ export default function PermissionMatrixPage() {
       {error && <ErrorBanner message={error} />}
 
       {successMsg && (
-        <div className="p-3.5 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs flex items-center gap-2">
+        <div className="animate-toast-in p-3.5 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-text)] text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -360,46 +361,47 @@ export default function PermissionMatrixPage() {
       )}
 
       {/* Matrix Table */}
-      <DataTableContainer>
-        <div className="p-4 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent-primary)]" />
-            <span className="font-semibold text-[var(--text-primary)]">
-              Active Profile: <span className="font-bold text-[var(--accent-primary)]">{selectedRole?.name}</span>
+      <Reveal delayMs={80}>
+        <DataTableContainer>
+          <div className="p-4 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[var(--accent-primary)]" />
+              <span className="font-semibold text-[var(--text-primary)]">
+                Active Profile: <span className="font-bold text-[var(--accent-primary)]">{selectedRole?.name}</span>
+              </span>
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)] flex items-center gap-1">
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>Changes persist directly into MongoDB and apply without server restart</span>
             </span>
           </div>
-          <span className="text-[11px] text-[var(--text-muted)] flex items-center gap-1">
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Changes persist directly into MongoDB and apply without server restart</span>
-          </span>
-        </div>
 
-        {isLoading ? (
-          <LoadingState label="Loading matrix configuration..." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] text-[10px] font-semibold uppercase tracking-wider">
-                  <th className="py-3.5 px-6">System Module (Row)</th>
-                  {ACTIONS.map((a) => (
-                    <th key={a.key} className="py-3.5 px-6 text-center">
-                      {a.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
-                {MODULES_SPEC.map((m) => {
-                  const modPerm = permissions[m.id] || {
-                    read: false,
-                    create: false,
-                    update: false,
-                    delete: false,
-                  };
+          {isLoading ? (
+            <LoadingState label="Loading matrix configuration..." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] text-[11px] font-semibold uppercase tracking-wider">
+                    <th className="py-3.5 px-6">System Module (Row)</th>
+                    {ACTIONS.map((a) => (
+                      <th key={a.key} className="py-3.5 px-6 text-center">
+                        {a.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
+                  {MODULES_SPEC.map((m) => {
+                    const modPerm = permissions[m.id] || {
+                      read: false,
+                      create: false,
+                      update: false,
+                      delete: false,
+                    };
 
-                  return (
-                    <tr key={m.id} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    return (
+                      <tr key={m.id} className="hover:bg-[var(--bg-hover)] transition-colors">
                       <td className="py-3.5 px-6">
                         <p className="font-semibold text-[var(--text-primary)]">{m.label}</p>
                         <p className="text-[11px] text-[var(--text-muted)]">{m.desc}</p>
@@ -441,7 +443,8 @@ export default function PermissionMatrixPage() {
             </table>
           </div>
         )}
-      </DataTableContainer>
+        </DataTableContainer>
+      </Reveal>
 
       <Modal
         isOpen={isConfirmModalOpen}

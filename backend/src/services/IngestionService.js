@@ -7,6 +7,7 @@ const AlarmRepository = require('../repositories/AlarmRepository');
 const RawAlarmPayloadRepository = require('../repositories/RawAlarmPayloadRepository');
 const IngestionLogRepository = require('../repositories/IngestionLogRepository');
 const correlationService = require('./correlationService');
+const AssistantCacheService = require('./AssistantCacheService');
 const { broadcastAlarmNew } = require('../websocket/socketBroadcaster');
 
 class IngestionService {
@@ -180,6 +181,10 @@ class IngestionService {
 
       console.log(`🏁 Batch [${batchId}] finished in ${durationMs}ms with status: [${batchStatus}] (Events Created: ${totalEventsCreated}, Updated: ${totalEventsUpdated})`);
 
+      if (totalNormalized > 0 || totalEventsCreated > 0 || totalEventsUpdated > 0) {
+        AssistantCacheService.bumpTelemetryEpoch('INGESTION_BATCH');
+      }
+
       return {
         batchId,
         status: batchStatus,
@@ -254,6 +259,13 @@ class IngestionService {
           console.error(`⚠️ Correlation error for unlinked alarm [${alarm.externalAlarmId}]:`, corrErr.message);
         }
       }
+    }
+
+    if (
+      isNew ||
+      ['CREATED', 'UPDATED', 'MERGED'].includes(correlationResult?.action)
+    ) {
+      AssistantCacheService.bumpTelemetryEpoch('ALARM_INGESTED');
     }
 
     return {

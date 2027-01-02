@@ -40,7 +40,7 @@ class UserService {
   }
 
   async createUser(userData, actorUser = null, req = null) {
-    const { name, email, password, roleId } = userData;
+    const { name, email, password, roleId, avatar } = userData;
 
     // Check if user with this email already exists
     const existing = await UserRepository.findByEmail(email);
@@ -74,6 +74,7 @@ class UserService {
       email: email.toLowerCase().trim(),
       passwordHash,
       roleId: resolvedRole._id,
+      avatar: typeof avatar === 'string' ? avatar.trim() : '',
       isActive: true
     });
 
@@ -121,6 +122,10 @@ class UserService {
     const updates = {};
     if (updateData.name) {
       updates.name = updateData.name.trim();
+    }
+
+    if (typeof updateData.avatar === 'string') {
+      updates.avatar = updateData.avatar.trim();
     }
 
     if (updateData.email && updateData.email.toLowerCase().trim() !== user.email) {

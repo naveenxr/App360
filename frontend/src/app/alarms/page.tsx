@@ -5,9 +5,11 @@ import alarmService from '../../services/alarmService';
 import { Alarm, SeverityLevel } from '../../types/alarm';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
+import AlarmDetailModal from '../../components/alarms/AlarmDetailModal';
 import EmptyState from '../../components/common/EmptyState';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
+import Reveal from '../../components/ui/Reveal';
 import { DataTableContainer, PaginationFooter } from '../../components/ui/DataTable';
 import { Input, Select, FieldLabel } from '../../components/ui/FormControls';
 import { LoadingState } from '../../components/ui/StatusStates';
@@ -33,6 +35,7 @@ export default function AlarmsPage() {
   const [siteSearch, setSiteSearch] = useState<string>('');
   const [deviceSearch, setDeviceSearch] = useState<string>('');
 
+  const [selectedAlarm, setSelectedAlarm] = useState<Alarm | null>(null);
   const [selectedRaw, setSelectedRaw] = useState<Record<string, unknown> | null>(null);
   const [modalTitle, setModalTitle] = useState('');
   const [isLoadingRaw, setIsLoadingRaw] = useState(false);
@@ -62,11 +65,17 @@ export default function AlarmsPage() {
   useEffect(() => {
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
-      const urlSite = params.get('siteId') || '';
-      const urlDevice = params.get('deviceId') || '';
-      if (urlSite || urlDevice) {
-        setSiteSearch(urlSite);
-        setDeviceSearch(urlDevice);
+      const urlSeverity = (params.get('severity') || '').toUpperCase();
+      const urlStatus = (params.get('status') || '').toUpperCase();
+      const urlSource = params.get('sourceId') || '';
+      const urlSite = (params.get('siteId') || '').toUpperCase();
+      const urlDevice = (params.get('deviceId') || '').toUpperCase();
+      if (urlSeverity || urlStatus || urlSource || urlSite || urlDevice) {
+        if (urlSeverity) setSeverity(urlSeverity);
+        if (urlStatus) setStatus(urlStatus);
+        if (urlSource) setSourceId(urlSource);
+        if (urlSite) setSiteSearch(urlSite);
+        if (urlDevice) setDeviceSearch(urlDevice);
         setPage(1);
       }
     };
@@ -193,7 +202,7 @@ export default function AlarmsPage() {
       />
 
       {liveBanner && (
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-[var(--accent-soft-text)] text-xs">
+        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] text-[var(--accent-soft-text)] text-xs animate-toast-in">
           <div className="flex items-center gap-2.5 min-w-0">
             <Radio className="w-4 h-4 text-[var(--status-success-text)] animate-spin shrink-0" />
             <span className="font-semibold truncate">{liveBanner}</span>
@@ -204,94 +213,97 @@ export default function AlarmsPage() {
         </div>
       )}
 
-      {/* Filter Toolbar */}
-      <div className="p-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 shadow-[var(--shadow-card)]">
-        <div>
-          <FieldLabel>Severity</FieldLabel>
-          <Select
-            value={severity}
-            onChange={(e) => {
-              setSeverity(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Severities</option>
-            <option value="CRITICAL">Critical</option>
-            <option value="MAJOR">Major</option>
-            <option value="MINOR">Minor</option>
-            <option value="WARNING">Warning</option>
-            <option value="INFO">Info</option>
-          </Select>
-        </div>
-
-        <div>
-          <FieldLabel>Status</FieldLabel>
-          <Select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Statuses</option>
-            <option value="ACTIVE">Active</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-            <option value="CLEARED">Cleared</option>
-          </Select>
-        </div>
-
-        <div>
-          <FieldLabel>Source API</FieldLabel>
-          <Select
-            value={sourceId}
-            onChange={(e) => {
-              setSourceId(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Sources</option>
-            <option value="SOURCE_A">Source A (SolarWinds)</option>
-            <option value="SOURCE_B">Source B (OpenNMS)</option>
-            <option value="SOURCE_C">Source C (Cloud Agent)</option>
-          </Select>
-        </div>
-
-        <div>
-          <FieldLabel>Site ID</FieldLabel>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <Input
-              type="text"
-              value={siteSearch}
+      {/* Filter Toolbar (12-column responsive grid) */}
+      <Reveal delayMs={40}>
+        <div className="p-4 rounded-2xl glass-surface grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-3">
+          <div className="md:col-span-4 lg:col-span-2">
+            <FieldLabel>Severity</FieldLabel>
+            <Select
+              value={severity}
               onChange={(e) => {
-                setSiteSearch(e.target.value.toUpperCase());
+                setSeverity(e.target.value);
                 setPage(1);
               }}
-              placeholder="e.g. CHN001"
-              className="pl-8 uppercase"
-            />
+            >
+              <option value="">All Severities</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="MAJOR">Major</option>
+              <option value="MINOR">Minor</option>
+              <option value="WARNING">Warning</option>
+              <option value="INFO">Info</option>
+            </Select>
           </div>
-        </div>
 
-        <div>
-          <FieldLabel>Device ID</FieldLabel>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <Input
-              type="text"
-              value={deviceSearch}
+          <div className="md:col-span-4 lg:col-span-2">
+            <FieldLabel>Status</FieldLabel>
+            <Select
+              value={status}
               onChange={(e) => {
-                setDeviceSearch(e.target.value.toUpperCase());
+                setStatus(e.target.value);
                 setPage(1);
               }}
-              placeholder="e.g. RTR001"
-              className="pl-8 uppercase"
-            />
+            >
+              <option value="">All Statuses</option>
+              <option value="ACTIVE">Active</option>
+              <option value="ACKNOWLEDGED">Acknowledged</option>
+              <option value="CLEARED">Cleared</option>
+            </Select>
+          </div>
+
+          <div className="md:col-span-8 lg:col-span-3">
+            <FieldLabel>Source API</FieldLabel>
+            <Select
+              value={sourceId}
+              onChange={(e) => {
+                setSourceId(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All Sources</option>
+              <option value="SOURCE_A">Source A (SolarWinds)</option>
+              <option value="SOURCE_B">Source B (OpenNMS)</option>
+              <option value="SOURCE_C">Source C (Cloud Agent)</option>
+            </Select>
+          </div>
+
+          <div className="md:col-span-4 lg:col-span-2">
+            <FieldLabel>Site ID</FieldLabel>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                type="text"
+                value={siteSearch}
+                onChange={(e) => {
+                  setSiteSearch(e.target.value.toUpperCase());
+                  setPage(1);
+                }}
+                placeholder="e.g. CHN001"
+                className="pl-8 uppercase"
+              />
+            </div>
+          </div>
+
+          <div className="md:col-span-4 lg:col-span-3">
+            <FieldLabel>Device ID</FieldLabel>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                type="text"
+                value={deviceSearch}
+                onChange={(e) => {
+                  setDeviceSearch(e.target.value.toUpperCase());
+                  setPage(1);
+                }}
+                placeholder="e.g. RTR001"
+                className="pl-8 uppercase"
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </Reveal>
 
       {/* Main Alarms Table */}
+      <Reveal delayMs={90} asSection>
       <DataTableContainer>
         {isLoading ? (
           <LoadingState label="Loading alarms from persistent store..." />
@@ -309,18 +321,18 @@ export default function AlarmsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[var(--bg-subtle)] text-[11px] uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-[var(--bg-subtle)] text-xs uppercase tracking-wider text-[var(--text-muted)] font-semibold border-b border-[var(--border-default)]">
                 <tr>
-                  <th className="py-3 px-4">Severity</th>
-                  <th className="py-3 px-4">Alarm ID</th>
-                  <th className="py-3 px-4">Source</th>
-                  <th className="py-3 px-4">Site / Device</th>
-                  <th className="py-3 px-4">Alarm Type & Message</th>
-                  <th className="py-3 px-4">Repeats</th>
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Raw Audit</th>
+                  <th className="py-3.5 px-4">Severity</th>
+                  <th className="py-3.5 px-4">Alarm ID</th>
+                  <th className="py-3.5 px-4">Source</th>
+                  <th className="py-3.5 px-4">Site / Device</th>
+                  <th className="py-3.5 px-4">Alarm Type &amp; Message</th>
+                  <th className="py-3.5 px-4">Repeats</th>
+                  <th className="py-3.5 px-4">Timestamp</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4 text-right">Raw Audit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-default)] font-mono text-[var(--text-primary)]">
@@ -333,10 +345,18 @@ export default function AlarmsPage() {
                   return (
                     <tr
                       key={alarm.id}
-                      className={`transition-colors ${
+                      tabIndex={0}
+                      onClick={() => setSelectedAlarm(alarm)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedAlarm(alarm);
+                        }
+                      }}
+                      className={`cursor-pointer transition-colors focus:outline-none focus-visible:bg-[var(--accent-soft)] ${
                         isNewArrival
                           ? 'bg-[var(--accent-soft)] border-l-2 border-[var(--accent-primary)]'
-                          : 'hover:bg-[var(--bg-subtle)]'
+                          : 'hover:bg-[var(--bg-hover)]'
                       }`}
                     >
                       <td className="py-2.5 px-4 font-sans">
@@ -376,7 +396,10 @@ export default function AlarmsPage() {
                         <Button
                           variant="secondary"
                           size="xs"
-                          onClick={() => handleViewRaw(alarm)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleViewRaw(alarm);
+                          }}
                           title="View Untouched Raw JSON"
                           leftIcon={<Code className="w-3.5 h-3.5 text-[var(--accent-primary)]" />}
                         >
@@ -399,6 +422,9 @@ export default function AlarmsPage() {
           onPageChange={setPage}
         />
       </DataTableContainer>
+      </Reveal>
+
+      <AlarmDetailModal alarm={selectedAlarm} onClose={() => setSelectedAlarm(null)} />
 
       <Modal
         isOpen={Boolean(selectedRaw || isLoadingRaw)}

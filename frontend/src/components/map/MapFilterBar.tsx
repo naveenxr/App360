@@ -27,7 +27,7 @@ export const MapFilterBar: React.FC<MapFilterBarProps> = ({
   summary,
 }) => {
   return (
-    <div className="p-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+    <div className="p-4 rounded-2xl glass-surface flex flex-col lg:flex-row lg:items-end justify-between gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 max-w-2xl">
         <div>
           <FieldLabel>Region</FieldLabel>

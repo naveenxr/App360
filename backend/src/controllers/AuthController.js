@@ -30,6 +30,15 @@ class AuthController {
       next(error);
     }
   }
+
+  async updateAvatar(req, res, next) {
+    try {
+      const user = await AuthService.updateOwnAvatar(req.user._id, req.body.avatar, req);
+      return sendSuccess(res, { user }, 'Profile avatar updated successfully', 200);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = new AuthController();

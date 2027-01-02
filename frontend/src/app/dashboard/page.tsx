@@ -1,21 +1,29 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import StatCard from '../../components/dashboard/StatCard';
 import AlarmChart from '../../components/dashboard/AlarmChart';
 import IncidentTrendChart from '../../components/dashboard/IncidentTrendChart';
 import RecentAlarms from '../../components/dashboard/RecentAlarms';
-import PageHeader from '../../components/ui/PageHeader';
+import NetworkHeroWebGL from '../../components/dashboard/NetworkHeroWebGL';
+import Reveal from '../../components/ui/Reveal';
+import Modal from '../../components/common/Modal';
 import Button from '../../components/ui/Button';
 import dashboardService from '../../services/dashboardService';
 import alarmService from '../../services/alarmService';
+import eventService from '../../services/eventService';
 import { DashboardSummary } from '../../types/dashboard';
 import { Alarm } from '../../types/alarm';
+import { CorrelationStats } from '../../types/event';
 import { useSocket } from '../../context/SocketContext';
+import { useAssistant } from '../../context/AssistantContext';
 import { SERVER_EVENTS, ROOMS } from '../../constants/socketEvents';
-import { Bell, Layers, Sparkles, AlertTriangle, RefreshCw, LayoutDashboard } from 'lucide-react';
+import { Bell, Layers, Sparkles, AlertTriangle, ArrowUpRight, Loader2, Clock, CheckCircle2 } from 'lucide-react';
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const { explainMetricWithAi } = useAssistant();
   const { socket, subscribe, unsubscribe } = useSocket();
   const [summary, setSummary] = useState<DashboardSummary>({
     totalAlarms: 0,
@@ -35,6 +43,10 @@ export default function DashboardPage() {
   const [recentAlarms, setRecentAlarms] = useState<Alarm[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const [isNoiseModalOpen, setIsNoiseModalOpen] = useState(false);
+  const [correlationStats, setCorrelationStats] = useState<CorrelationStats | null>(null);
+  const [isLoadingNoiseStats, setIsLoadingNoiseStats] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -164,6 +176,19 @@ export default function DashboardPage() {
     loadData();
   };
 
+  const handleOpenNoiseDetails = useCallback(async () => {
+    setIsNoiseModalOpen(true);
+    setIsLoadingNoiseStats(true);
+    try {
+      const stats = await eventService.getCorrelationStats();
+      setCorrelationStats(stats);
+    } catch {
+      setCorrelationStats(null);
+    } finally {
+      setIsLoadingNoiseStats(false);
+    }
+  }, []);
+
   const sparklines = useMemo(() => {
     const scaleSeries = (current: number, ratios: number[]) =>
       ratios.map((r) => Math.max(0, Math.round(current * r)));
@@ -179,79 +204,326 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="NOC Command Dashboard"
-        description="Real-time multi-source network telemetry, alarm storm suppression and incident correlation"
-        icon={<LayoutDashboard className="w-4 h-4" />}
-        actions={
-          <Button
-            variant="secondary"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
-          >
-            {isRefreshing ? 'Refreshing...' : 'Refresh Telemetry'}
-          </Button>
-        }
+      {/* Row 0: Lightweight WebGL Topology Hero Command Header */}
+      <NetworkHeroWebGL
+        totalAlarms={summary.totalAlarms}
+        activeAlarms={summary.activeAlarms}
+        openEvents={summary.openEvents}
+        criticalCount={summary.severityDistribution.CRITICAL || 0}
+        noiseReductionPercent={summary.noiseReductionPercent}
+        isRefreshing={isRefreshing}
+        onRefresh={handleRefresh}
       />
 
-      {/* Row 1: KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Ingested Alarms"
-          value={summary.totalAlarms}
-          subtitle="Normalized wire events"
-          trendData={sparklines.alarms}
-          icon={<Bell className="w-5 h-5" />}
-          variant="info"
-        />
+      {/* Row 1: 12-Column Responsive KPI Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-5">
+        <Reveal delayMs={40} className="md:col-span-4 lg:col-span-3">
+          <StatCard
+            title="Total Ingested Alarms"
+            value={summary.totalAlarms}
+            subtitle="Normalized wire events"
+            trendData={sparklines.alarms}
+            icon={<Bell className="w-5 h-5" />}
+            variant="info"
+            onClick={() => router.push('/alarms')}
+            clickLabel="Open Live Alarms"
+            onExplainAi={() =>
+              explainMetricWithAi({
+                prompt: 'Explain the current alarm ingestion metrics.',
+                metricContext: {
+                  cardId: 'total-ingested-alarms',
+                  metricName: 'Total Ingested Alarms',
+                  displayValue: summary.totalAlarms,
+                  subtitle: `${summary.activeAlarms} active alarms`,
+                  timeRange: 'Current telemetry window',
+                },
+              })
+            }
+          />
+        </Reveal>
 
-        <StatCard
-          title="Correlated Incidents"
-          value={summary.totalEvents}
-          subtitle={`${summary.openEvents} active unresolved`}
-          trendData={sparklines.events}
-          icon={<Layers className="w-5 h-5" />}
-          variant="warning"
-        />
+        <Reveal delayMs={100} className="md:col-span-4 lg:col-span-3">
+          <StatCard
+            title="Correlated Incidents"
+            value={summary.totalEvents}
+            subtitle={`${summary.openEvents} active unresolved`}
+            trendData={sparklines.events}
+            icon={<Layers className="w-5 h-5" />}
+            variant="warning"
+            onClick={() => router.push('/events')}
+            clickLabel="Open Correlated Events"
+            onExplainAi={() =>
+              explainMetricWithAi({
+                prompt: 'Analyze the current correlated incidents.',
+                metricContext: {
+                  cardId: 'correlated-incidents',
+                  metricName: 'Correlated Incidents',
+                  displayValue: summary.totalEvents,
+                  subtitle: `${summary.openEvents} active unresolved`,
+                  timeRange: '5-minute correlation window',
+                },
+              })
+            }
+          />
+        </Reveal>
 
-        <StatCard
-          title="Noise Reduction Rate"
-          value={`${summary.noiseReductionPercent}%`}
-          subtitle="5-min window coalesced"
-          trendData={sparklines.noise}
-          icon={<Sparkles className="w-5 h-5" />}
-          variant="success"
-        />
+        <Reveal delayMs={160} className="md:col-span-4 lg:col-span-3">
+          <StatCard
+            title="Noise Reduction Rate"
+            value={`${summary.noiseReductionPercent}%`}
+            subtitle="5-min window coalesced"
+            trendData={sparklines.noise}
+            icon={<Sparkles className="w-5 h-5" />}
+            variant="success"
+            onClick={handleOpenNoiseDetails}
+            clickLabel="Correlation details"
+            onExplainAi={() =>
+              explainMetricWithAi({
+                prompt: 'Explain how the current noise reduction rate was achieved.',
+                metricContext: {
+                  cardId: 'noise-reduction-rate',
+                  metricName: 'Noise Reduction Rate',
+                  displayValue: `${summary.noiseReductionPercent}%`,
+                  subtitle: '5-min window coalesced',
+                  timeRange: 'Current correlation window',
+                },
+              })
+            }
+          />
+        </Reveal>
 
-        <StatCard
-          title="Critical Incidents"
-          value={summary.severityDistribution.CRITICAL || 0}
-          subtitle="P1 High Priority Alerts"
-          trendData={sparklines.critical}
-          icon={<AlertTriangle className="w-5 h-5" />}
-          variant="danger"
-        />
+        <Reveal delayMs={220} className="md:col-span-4 lg:col-span-3">
+          <StatCard
+            title="Critical Incidents"
+            value={summary.severityDistribution.CRITICAL || 0}
+            subtitle="P1 High Priority Alerts"
+            trendData={sparklines.critical}
+            icon={<AlertTriangle className="w-5 h-5" />}
+            variant="danger"
+            onClick={() => router.push('/events?severity=CRITICAL')}
+            clickLabel="Filter Critical P1 Incidents"
+            onExplainAi={() =>
+              explainMetricWithAi({
+                prompt: 'Analyze the current critical incidents and their potential impact.',
+                metricContext: {
+                  cardId: 'critical-incidents',
+                  metricName: 'Critical Incidents',
+                  displayValue: summary.severityDistribution.CRITICAL || 0,
+                  subtitle: 'P1 High Priority Alerts',
+                  timeRange: 'Active telemetry window',
+                },
+              })
+            }
+          />
+        </Reveal>
       </div>
 
-      {/* Row 2: Severity Distribution + Ingestion Trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5">
-          <AlarmChart distribution={summary.severityDistribution} />
-        </div>
+      {/* Row 2: 12-Column Severity Distribution + Ingestion Trend */}
+      <div className="grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-5">
+        <Reveal delayMs={80} className="md:col-span-8 lg:col-span-5" asSection>
+          <AlarmChart
+            distribution={summary.severityDistribution}
+            onExplainAi={() =>
+              explainMetricWithAi({
+                prompt: 'Analyze the current alarm severity distribution across App360.',
+                metricContext: {
+                  cardId: 'severity-distribution',
+                  metricName: 'Alarms by Severity',
+                  displayValue: summary.totalAlarms,
+                  subtitle: `Critical: ${summary.severityDistribution.CRITICAL || 0}, Major: ${summary.severityDistribution.MAJOR || 0}`,
+                  timeRange: 'Current telemetry window',
+                },
+              })
+            }
+          />
+        </Reveal>
 
-        <div className="lg:col-span-7">
+        <Reveal delayMs={150} className="md:col-span-8 lg:col-span-7" asSection>
           <IncidentTrendChart
             recentAlarms={recentAlarms}
             distribution={summary.severityDistribution}
             totalAlarms={summary.totalAlarms}
             totalEvents={summary.totalEvents}
+            onExplainAi={() =>
+              explainMetricWithAi({
+                prompt: 'Analyze the telemetry ingestion trend and critical escalation ratio.',
+                metricContext: {
+                  cardId: 'ingestion-trend',
+                  metricName: 'Telemetry Ingestion Trend',
+                  displayValue: `${summary.noiseReductionPercent}% suppressed`,
+                  subtitle: `${summary.totalAlarms} alarms coalesced to ${summary.totalEvents} events`,
+                  timeRange: '30-minute telemetry windows',
+                },
+              })
+            }
           />
-        </div>
+        </Reveal>
       </div>
 
       {/* Row 3: Live Alarms Stream */}
-      <RecentAlarms alarms={recentAlarms} isLoading={isLoading} />
+      <Reveal delayMs={120} asSection>
+        <RecentAlarms
+          alarms={recentAlarms}
+          isLoading={isLoading}
+          onExplainAi={() =>
+            explainMetricWithAi({
+              prompt: 'Summarize the active live ingested alarms and highlight high-priority items.',
+              metricContext: {
+                cardId: 'live-alarms-stream',
+                metricName: 'Live Ingested Alarms',
+                displayValue: recentAlarms.length,
+                subtitle: `${summary.activeAlarms} active alarms across network`,
+                timeRange: 'Live telemetry stream',
+              },
+            })
+          }
+        />
+      </Reveal>
+
+      {/* Noise Reduction & Correlation Details Modal */}
+      <Modal
+        isOpen={isNoiseModalOpen}
+        onClose={() => setIsNoiseModalOpen(false)}
+        title="AIOps Correlation & Noise Reduction Breakdown"
+        maxWidth="lg"
+      >
+        {isLoadingNoiseStats ? (
+          <div className="py-10 flex items-center justify-center text-xs text-[var(--text-muted)]">
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--accent-primary)] mr-2" />
+            <span>Loading verified correlation statistics...</span>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {(() => {
+              const totalAlarms = correlationStats?.totalAlarms ?? summary.totalAlarms;
+              const totalEvents = correlationStats?.totalEvents ?? summary.totalEvents;
+              const suppressedCount = Math.max(0, totalAlarms - totalEvents);
+              const reductionPct = correlationStats?.noiseReductionPercent ?? summary.noiseReductionPercent;
+              const ratio = correlationStats?.noiseReductionRatio ?? `${totalAlarms}:${totalEvents}`;
+
+              return (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--status-success-text)] block">
+                        Noise Reduction
+                      </span>
+                      <p className="mt-1 text-xl font-bold text-[var(--status-success-text)] tabular-nums">
+                        {reductionPct}%
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block">
+                        Suppressed Alarms
+                      </span>
+                      <p className="mt-1 text-xl font-bold text-[var(--text-primary)] tabular-nums">
+                        {suppressedCount}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block">
+                        Total Ingested
+                      </span>
+                      <p className="mt-1 text-xl font-bold text-[var(--text-primary)] tabular-nums">
+                        {totalAlarms}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-soft-border)]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent-soft-text)] block">
+                        Incidents Created
+                      </span>
+                      <p className="mt-1 text-xl font-bold text-[var(--accent-primary)] tabular-nums">
+                        {totalEvents}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)] space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                        Active Correlation Rule
+                      </span>
+                      <span className="px-2 py-0.5 rounded font-mono text-[11px] bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border border-[var(--accent-soft-border)]">
+                        SAME_SITE_DEVICE_5MIN
+                      </span>
+                    </div>
+                    <p className="text-[var(--text-secondary)] leading-relaxed">
+                      Alarms originating from the same <code className="font-mono text-[var(--accent-primary)]">siteId</code> and{' '}
+                      <code className="font-mono text-[var(--accent-primary)]">deviceId</code> within a 5-minute sliding window are
+                      coalesced into a single correlated incident (<span className="font-mono font-semibold">{ratio}</span> compression ratio).
+                    </p>
+                  </div>
+
+                  {correlationStats && (
+                    <div className="grid grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)]">
+                        <span className="text-[10px] text-[var(--text-muted)] uppercase font-semibold block">
+                          Open
+                        </span>
+                        <span className="text-base font-bold text-[var(--status-critical-text)] tabular-nums">
+                          {correlationStats.openEvents}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)]">
+                        <span className="text-[10px] text-[var(--text-muted)] uppercase font-semibold block">
+                          Acknowledged
+                        </span>
+                        <span className="text-base font-bold text-[var(--status-minor-text)] tabular-nums">
+                          {correlationStats.acknowledgedEvents}
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-default)]">
+                        <span className="text-[10px] text-[var(--text-muted)] uppercase font-semibold block">
+                          Resolved
+                        </span>
+                        <span className="text-base font-bold text-[var(--status-success-text)] tabular-nums flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {correlationStats.resolvedEvents}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setIsNoiseModalOpen(false);
+                        explainMetricWithAi({
+                          prompt: 'Explain how the current noise reduction rate was achieved.',
+                          metricContext: {
+                            cardId: 'noise-reduction-rate',
+                            metricName: 'Noise Reduction Rate',
+                            displayValue: `${reductionPct}%`,
+                            subtitle: `${suppressedCount} alarms suppressed (${ratio})`,
+                            timeRange: 'Current correlation window',
+                          },
+                        });
+                      }}
+                      leftIcon={<Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />}
+                    >
+                      Explain with AI
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        setIsNoiseModalOpen(false);
+                        router.push('/events');
+                      }}
+                    >
+                      <span>Open Correlated Events</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

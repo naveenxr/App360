@@ -14,9 +14,11 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { SeverityLevel } from '../../types/alarm';
+import ContextualAiButton from '../assistant/ContextualAiButton';
 
 interface AlarmChartProps {
   distribution: Record<SeverityLevel, number>;
+  onExplainAi?: () => void;
 }
 
 const SEVERITY_CONFIG: { key: SeverityLevel; label: string; color: string }[] = [
@@ -37,7 +39,7 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: Toolti
   if (active && payload && payload.length) {
     const item = payload[0];
     return (
-      <div className="bg-[var(--chart-tooltip-bg)] border border-[var(--chart-tooltip-border)] rounded-lg px-3 py-2 shadow-md text-xs">
+      <div className="backdrop-blur-md bg-[var(--chart-tooltip-bg)] border border-[var(--chart-tooltip-border)] rounded-xl px-3 py-2 shadow-[var(--shadow-dropdown)] text-xs">
         <span className="font-semibold text-[var(--text-primary)]">{item.name}</span>
         <span className="ml-2 text-[var(--text-muted)]">{item.value} alarms</span>
       </div>
@@ -46,7 +48,7 @@ const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: Toolti
   return null;
 };
 
-export const AlarmChart: React.FC<AlarmChartProps> = ({ distribution }) => {
+export const AlarmChart: React.FC<AlarmChartProps> = ({ distribution, onExplainAi }) => {
   const total = Object.values(distribution).reduce((acc, v) => acc + (v || 0), 0);
 
   const pieData = SEVERITY_CONFIG
@@ -61,13 +63,22 @@ export const AlarmChart: React.FC<AlarmChartProps> = ({ distribution }) => {
   }));
 
   return (
-    <div className="p-5 sm:p-6 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)] h-full flex flex-col">
-      <div className="flex items-center justify-between mb-5">
-        <h4 className="text-sm font-semibold text-[var(--text-primary)]">Alarms by Severity</h4>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] bg-[var(--bg-subtle)] border border-[var(--border-default)] rounded-full px-2.5 py-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
-          {total} Total
-        </span>
+    <div className="p-5 sm:p-6 rounded-2xl glass-surface glass-interactive h-full flex flex-col">
+      <div className="flex items-center justify-between gap-2 mb-5">
+        <h4 className="type-card-title text-[var(--text-primary)]">Alarms by Severity</h4>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="glass-subtle inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] rounded-full px-2.5 py-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-pulse" />
+            {total} Total
+          </span>
+          {onExplainAi && (
+            <ContextualAiButton
+              onClick={() => onExplainAi()}
+              ariaLabel="Explain Alarms by Severity with AI"
+              tooltip="Explain with AI"
+            />
+          )}
+        </div>
       </div>
 
       {total === 0 ? (

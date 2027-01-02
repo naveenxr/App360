@@ -7,11 +7,13 @@ import userService from '../../../../services/userService';
 import roleService from '../../../../services/roleService';
 import { ManagedUser, Role } from '../../../../types/rbac';
 import { useAuth } from '../../../../context/AuthContext';
+import UserAvatar from '../../../../components/common/UserAvatar';
+import AvatarPickerModal from '../../../../components/common/AvatarPickerModal';
 import Card from '../../../../components/ui/Card';
 import Button from '../../../../components/ui/Button';
 import { FieldLabel, Input, Select } from '../../../../components/ui/FormControls';
 import { LoadingState, ErrorBanner } from '../../../../components/ui/StatusStates';
-import { ArrowLeft, CheckCircle2, Power, PowerOff } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Power, PowerOff, Camera } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +28,9 @@ export default function EditUserPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [roleId, setRoleId] = useState('');
+  const [avatar, setAvatar] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -46,6 +50,7 @@ export default function EditUserPage() {
 
         setName(userData.name);
         setEmail(userData.email);
+        setAvatar(userData.avatar || '');
 
         const currentRoleId =
           typeof userData.roleId === 'object' && userData.roleId !== null
@@ -80,10 +85,17 @@ export default function EditUserPage() {
     setIsSaving(true);
 
     try {
-      const payload: { name: string; email: string; roleId: string; password?: string } = {
+      const payload: {
+        name: string;
+        email: string;
+        roleId: string;
+        password?: string;
+        avatar?: string;
+      } = {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         roleId,
+        avatar,
       };
       if (newPassword) {
         payload.password = newPassword;
@@ -158,9 +170,14 @@ export default function EditUserPage() {
       <Card padded className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[var(--border-default)]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] flex items-center justify-center text-[var(--accent-primary)] font-bold text-sm shrink-0">
-              {user.name?.charAt(0).toUpperCase()}
-            </div>
+            <UserAvatar
+              name={user.name}
+              email={user.email}
+              avatar={avatar}
+              size="lg"
+              showStatusDot
+              isActive={isUserActive}
+            />
             <div className="min-w-0">
               <h2 className="text-base font-bold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
                 <span>{user.name}</span>
@@ -171,6 +188,19 @@ export default function EditUserPage() {
               <p className="text-xs text-[var(--text-muted)]">
                 Manage profile details, assign RBAC roles and control account lifecycle
               </p>
+              {isAdministrator && (
+                <div className="mt-1.5">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => setShowAvatarModal(true)}
+                    leftIcon={<Camera className="w-3 h-3 text-[var(--accent-primary)]" />}
+                  >
+                    Change Avatar
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -291,6 +321,21 @@ export default function EditUserPage() {
           </div>
         </form>
       </Card>
+
+      <AvatarPickerModal
+        isOpen={showAvatarModal}
+        onClose={() => setShowAvatarModal(false)}
+        userName={user.name}
+        userEmail={user.email}
+        userRole={typeof user.roleId === 'object' ? user.roleId.name : undefined}
+        currentAvatar={avatar}
+        onSave={async (nextAvatar) => {
+          const updated = await userService.updateUser(id, { avatar: nextAvatar });
+          setUser(updated);
+          setAvatar(updated.avatar || nextAvatar);
+          setSuccessMsg('User profile avatar updated successfully.');
+        }}
+      />
     </div>
   );
 }

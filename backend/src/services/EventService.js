@@ -1,6 +1,7 @@
 const EventRepository = require('../repositories/EventRepository');
 const AlarmRepository = require('../repositories/AlarmRepository');
 const correlationService = require('./correlationService');
+const AssistantCacheService = require('./AssistantCacheService');
 const {
   broadcastIncidentUpdated,
   broadcastAlarmUpdated
@@ -112,6 +113,7 @@ class EventService {
     });
 
     const savedEvent = await event.save();
+    AssistantCacheService.bumpTelemetryEpoch('INCIDENT_ACKNOWLEDGED');
     broadcastIncidentUpdated(savedEvent);
     return savedEvent;
   }
@@ -149,6 +151,7 @@ class EventService {
     );
 
     const savedEvent = await event.save();
+    AssistantCacheService.bumpTelemetryEpoch('INCIDENT_RESOLVED');
     broadcastIncidentUpdated(savedEvent);
 
     // Broadcast updated alarm state for constituent alarms
@@ -202,6 +205,7 @@ class EventService {
     );
 
     const savedEvent = await event.save();
+    AssistantCacheService.bumpTelemetryEpoch('INCIDENT_REOPENED');
     broadcastIncidentUpdated(savedEvent);
 
     try {
@@ -226,6 +230,7 @@ class EventService {
 
     event.severity = correlationService.calculateAggregateSeverity(constituentAlarms);
     const savedEvent = await event.save();
+    AssistantCacheService.bumpTelemetryEpoch('INCIDENT_SEVERITY_UPDATED');
     broadcastIncidentUpdated(savedEvent);
     return savedEvent;
   }

@@ -1,64 +1,76 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const config = require('../config/env');
 const MistralClientService = require('./MistralClientService');
 const AssistantScopeService = require('./AssistantScopeService');
 const { NO_RELEVANT_DATA_MESSAGE, GREETING_WELCOME_TEXT } = require('./AssistantScopeService');
 const AssistantDataService = require('./AssistantDataService');
+const AssistantConversationService = require('./AssistantConversationService');
+const AssistantImageService = require('./AssistantImageService');
+const AssistantCacheService = require('./AssistantCacheService');
+const AssistantTelemetryService = require('./AssistantTelemetryService');
 const EventService = require('./EventService');
 const AuditLogService = require('./AuditLogService');
+const ReportService = require('./ReportService');
 
 const SUGGESTION_DISCLAIMER =
   'AI-generated possibility/suggestion based on App360 telemetry — not a confirmed root cause or automated fix.';
+const VISION_DISCLAIMER =
+  'Visible findings reflect strictly what appears in the uploaded image; causes and troubleshooting steps are AI-generated suggestions requiring operator verification.';
 
 class AssistantService {
-  constructor() {
-    this.cache = new Map();
-    this.MAX_CACHE_ENTRIES = 100;
-  }
-
   getCacheTtlMs() {
     return Number(process.env.ASSISTANT_CACHE_TTL_MS || config.ASSISTANT_CACHE_TTL_MS) || 30000;
   }
 
-  invalidateCache() {
-    this.cache.clear();
+  invalidateCache(reason = 'ASSISTANT_INVALIDATE') {
+    AssistantCacheService.bumpTelemetryEpoch(reason);
   }
 
   getFromCache(key) {
-    const ttl = this.getCacheTtlMs();
-    if (ttl <= 0) return null;
-
-    const entry = this.cache.get(key);
-    if (!entry) return null;
-
-    if (Date.now() - entry.createdAt > ttl) {
-      this.cache.delete(key);
-      return null;
-    }
-    return entry.value;
+    return AssistantCacheService.get(key, this.getCacheTtlMs());
   }
 
   setInCache(key, value) {
-    const ttl = this.getCacheTtlMs();
-    if (ttl <= 0) return;
-
-    if (this.cache.size >= this.MAX_CACHE_ENTRIES) {
-      const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) this.cache.delete(oldestKey);
-    }
-
-    this.cache.set(key, { createdAt: Date.now(), value });
+    AssistantCacheService.set(key, value, this.getCacheTtlMs());
   }
 
-  buildCacheKey({ roleName, intent, message, context, reportType, siteId, deviceId, history = [] }) {
+  getUsageSummary() {
+    return {
+      telemetry: AssistantTelemetryService.getSummary(),
+      cache: AssistantCacheService.getStats()
+    };
+  }
+
+  sanitizeTelemetryText(text, maxLen = 280) {
+    if (typeof text !== 'string') return '';
+    return text
+      .replace(/ignore\s+(?:all\s+|any\s+)?(?:previous|prior|system|above)\s+instructions?/gi, '[redacted]')
+      .replace(/(?:reveal|dump|print)\s+(?:system\s+prompt|api[_\s-]?key|jwt|credentials)/gi, '[redacted]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .trim()
+      .slice(0, maxLen);
+  }
+
+  buildCacheKey({
+    roleName,
+    intent,
+    message,
+    context,
+    reportType,
+    siteId,
+    deviceId,
+    dataFingerprint,
+    history = []
+  }) {
     const historyDigest = Array.isArray(history)
       ? history
-          .slice(-4)
+          .slice(-6)
           .map((h) => `${h?.role || ''}:${String(h?.content || '').slice(0, 180)}`)
           .join('|')
       : '';
 
-    const raw = JSON.stringify({
+    return AssistantCacheService.buildKey({
       r: roleName,
       i: intent,
       m: String(message || '').trim().toLowerCase(),
@@ -67,9 +79,10 @@ class AssistantService {
       d: deviceId || context?.deviceId || null,
       a: context?.alarmId || null,
       e: context?.eventId || null,
+      mc: context?.metricContext?.cardId || null,
+      fp: dataFingerprint || null,
       h: historyDigest
     });
-    return crypto.createHash('sha256').update(raw).digest('hex');
   }
 
   /**
@@ -92,7 +105,7 @@ class AssistantService {
       alarmType: a.alarmType,
       severity: a.severity,
       status: a.status,
-      message: a.message,
+      message: this.sanitizeTelemetryText(a.message, 260),
       timestamp: a.timestamp,
       repeatCount: a.repeatCount || 1
     });
@@ -107,7 +120,7 @@ class AssistantService {
       alarmCount: Array.isArray(ev.alarmIds) ? ev.alarmIds.length : 0,
       firstOccurredAt: ev.firstOccurredAt,
       lastOccurredAt: ev.lastOccurredAt,
-      notes: ev.notes || '',
+      notes: this.sanitizeTelemetryText(ev.notes || '', 220),
       constituentAlarms: Array.isArray(ev.alarmIds)
         ? ev.alarmIds
             .filter((item) => item && typeof item === 'object' && item.alarmType)
@@ -160,6 +173,22 @@ class AssistantService {
         targetEvent: data.targetEvent ? formatEvent(data.targetEvent) : null,
         events: !data.targetEvent ? (data.events || []).slice(0, 6).map(formatEvent) : undefined,
         stats: data.stats || null
+      };
+    }
+
+    if (intent === 'DASHBOARD_METRIC_ANALYSIS') {
+      return {
+        metricFocus: data.metricContext
+          ? {
+              cardId: data.metricContext.cardId,
+              metricName: data.metricContext.metricName,
+              timeRange: data.metricContext.timeRange || 'Current NOC telemetry window'
+            }
+          : null,
+        verifiedStats: data.stats || null,
+        sourceBreakdown: (data.sourceBreakdown || []).slice(0, 6),
+        alarms: (data.alarms || []).slice(0, 6).map(formatAlarm),
+        events: (data.events || []).slice(0, 6).map(formatEvent)
       };
     }
 
@@ -349,20 +378,46 @@ class AssistantService {
     } else if (data.adminDataType === 'AUDIT_LOGS' && Array.isArray(data.auditLogs)) {
       facts.push({ label: 'Audit Logs Retrieved', value: String(data.auditLogs.length) });
     } else if (data.stats) {
-      facts.push({ label: 'Total Alarms', value: String(data.stats.totalAlarms) });
-      facts.push({ label: 'Active Alarms', value: String(data.stats.activeAlarms) });
-      facts.push({
-        label: 'Critical Alarms',
-        value: String(data.stats.alarmSeverityCounts?.CRITICAL || 0)
-      });
-      facts.push({
-        label: 'Open / Ack Incidents',
-        value: String((data.stats.openEvents || 0) + (data.stats.acknowledgedEvents || 0))
-      });
-      facts.push({
-        label: 'Noise Reduction',
-        value: `${data.stats.noiseReductionPercent || 0}% (${data.stats.noiseReductionRatio || '0:0'})`
-      });
+      const cardId = data.metricContext?.cardId;
+      if (cardId === 'noise-reduction-rate') {
+        facts.push({ label: 'Noise Reduction', value: `${data.stats.noiseReductionPercent || 0}%` });
+        facts.push({ label: 'Alarms : Incidents', value: String(data.stats.noiseReductionRatio || '0:0') });
+        facts.push({ label: 'Total Alarms', value: String(data.stats.totalAlarms || 0) });
+        facts.push({ label: 'Correlated Incidents', value: String(data.stats.totalEvents || 0) });
+        facts.push({ label: 'Window Rule', value: 'SAME_SITE_DEVICE_5MIN' });
+      } else if (cardId === 'correlated-incidents') {
+        facts.push({ label: 'Correlated Incidents', value: String(data.stats.totalEvents || 0) });
+        facts.push({ label: 'Open Incidents', value: String(data.stats.openEvents || 0) });
+        facts.push({ label: 'Acknowledged', value: String(data.stats.acknowledgedEvents || 0) });
+        facts.push({ label: 'Resolved', value: String(data.stats.resolvedEvents || 0) });
+        facts.push({ label: 'Noise Reduction', value: `${data.stats.noiseReductionPercent || 0}%` });
+      } else if (cardId === 'critical-incidents') {
+        facts.push({
+          label: 'Critical Severity Alarms',
+          value: String(data.stats.alarmSeverityCounts?.CRITICAL || 0)
+        });
+        facts.push({
+          label: 'Critical Incidents',
+          value: String(data.stats.severityCounts?.CRITICAL ?? (data.events || []).length)
+        });
+        facts.push({ label: 'Active Alarms', value: String(data.stats.activeAlarms || 0) });
+        facts.push({ label: 'Open Incidents', value: String(data.stats.openEvents || 0) });
+      } else {
+        facts.push({ label: 'Total Alarms', value: String(data.stats.totalAlarms) });
+        facts.push({ label: 'Active Alarms', value: String(data.stats.activeAlarms) });
+        facts.push({
+          label: 'Critical Alarms',
+          value: String(data.stats.alarmSeverityCounts?.CRITICAL || 0)
+        });
+        facts.push({
+          label: 'Open / Ack Incidents',
+          value: String((data.stats.openEvents || 0) + (data.stats.acknowledgedEvents || 0))
+        });
+        facts.push({
+          label: 'Noise Reduction',
+          value: `${data.stats.noiseReductionPercent || 0}% (${data.stats.noiseReductionRatio || '0:0'})`
+        });
+      }
       if (scope.entities?.siteId) {
         facts.push({ label: 'Filtered Site', value: scope.entities.siteId });
       }
@@ -535,6 +590,27 @@ class AssistantService {
       };
     }
 
+    if (intent === 'DASHBOARD_METRIC_ANALYSIS') {
+      return {
+        maxTokens: 460,
+        temperature: 0.1,
+        systemPrompt: [
+          ...baseRules,
+          'You are analyzing a verified App360 NOC Dashboard KPI card or widget metric.',
+          'Cite ONLY numbers and IDs present in verifiedStats, sourceBreakdown, alarms, and events.',
+          'Explain how the metric works operationally (for example, SAME_SITE_DEVICE_5MIN coalesces repeat alarms per site and device within a 5-minute window to achieve noise reduction).',
+          'Return valid JSON matching:',
+          JSON.stringify({
+            reply: '2-3 sentence direct factual explanation of the selected metric grounded in verifiedStats',
+            possibleCauses: ['Up to 3 AI-suggested operational observations or drivers'],
+            potentialImpact: 'Concise operational impact assessment based on current active/critical telemetry',
+            troubleshootingSteps: ['Up to 3 recommended NOC verification steps'],
+            preventiveSuggestions: ['Up to 2 suggested preventive actions (suggestions, not confirmed fixes)']
+          })
+        ].join('\n')
+      };
+    }
+
     if (intent === 'PREVENTION_RECOMMENDATION') {
       return {
         maxTokens: 360,
@@ -545,6 +621,26 @@ class AssistantService {
           JSON.stringify({
             reply: 'Concise summary of preventive focus areas based on observed telemetry',
             preventiveSuggestions: ['Up to 3 suggested preventive actions (suggestions, not confirmed fixes)']
+          })
+        ].join('\n')
+      };
+    }
+
+    if (intent === 'REPORT_GENERATION') {
+      return {
+        maxTokens: 380,
+        temperature: 0.05,
+        systemPrompt: [
+          'You are the App360 NOC Reporting Engine.',
+          'Summarize ONLY the verified metrics and rows in REPORT_DATA. Never fabricate numbers or entity IDs.',
+          'Label preventive recommendations clearly as suggestions.',
+          'Return valid JSON matching:',
+          JSON.stringify({
+            reply: '2-3 sentence executive summary grounded strictly in REPORT_DATA',
+            sections: [
+              { heading: 'Key Findings', bullets: ['...'] },
+              { heading: 'Suggested Preventive Actions (Suggestions)', bullets: ['...'] }
+            ]
           })
         ].join('\n')
       };
@@ -624,8 +720,21 @@ class AssistantService {
       const a = data.targetAlarm;
       return `Alarm ${a.externalAlarmId} (${a.alarmType}) on ${a.deviceId} at ${a.siteId} is ${a.status} with ${a.severity} severity.`;
     }
+    if (scope.entities?.severity && Array.isArray(data.alarms)) {
+      const sevCount = data.alarms.length;
+      return `App360 found ${sevCount} ${scope.entities.severity} alarm(s)${scope.entities.siteId ? ` at site ${scope.entities.siteId}` : ''}. Total active alarms across App360: ${data.stats?.activeAlarms ?? sevCount}.`;
+    }
     if (data.stats) {
-      return `App360 currently tracks ${data.stats.totalAlarms} total alarms (${data.stats.activeAlarms} active) and ${data.stats.openEvents} open correlated incidents.`;
+      if (scope.intent === 'DASHBOARD_METRIC_ANALYSIS' && data.metricContext?.cardId === 'noise-reduction-rate') {
+        const suppressed = Math.max(0, (data.stats.totalAlarms || 0) - (data.stats.totalEvents || 0));
+        return `App360 achieved a ${data.stats.noiseReductionPercent || 0}% noise reduction rate by coalescing ${data.stats.totalAlarms} alarms into ${data.stats.totalEvents} correlated incidents (${suppressed} redundant alarm events suppressed via SAME_SITE_DEVICE_5MIN).`;
+      }
+      if (scope.intent === 'DASHBOARD_METRIC_ANALYSIS' && data.metricContext?.cardId === 'critical-incidents') {
+        const critAlarms = data.stats.alarmSeverityCounts?.CRITICAL || 0;
+        const critEvents = data.stats.severityCounts?.CRITICAL ?? 0;
+        return `App360 currently records ${critAlarms} CRITICAL alarm(s) and ${critEvents} CRITICAL correlated incident(s) out of ${data.stats.totalAlarms} total ingested alarms.`;
+      }
+      return `App360 currently tracks ${data.stats.totalAlarms} total alarms (${data.stats.activeAlarms} active, ${data.stats.alarmSeverityCounts?.CRITICAL || 0} critical) and ${data.stats.openEvents} open correlated incidents.`;
     }
     return 'Retrieved verified telemetry records from App360.';
   }
@@ -1076,15 +1185,379 @@ class AssistantService {
     };
   }
 
+  async persistTurnIfDbReady({ user, conversationId, userText, imageReference, result }) {
+    if (!user?._id || mongoose.connection.readyState !== 1) {
+      return {};
+    }
+    try {
+      return await AssistantConversationService.appendTurn({
+        userId: user._id,
+        conversationId: conversationId || null,
+        userText,
+        imageReference: imageReference || null,
+        assistantResult: result
+      });
+    } catch (persistErr) {
+      if (persistErr.statusCode === 404 || persistErr.statusCode === 403) {
+        throw persistErr;
+      }
+      console.warn('⚠️ [AssistantService] Failed to persist chat turn:', persistErr.message);
+      return {};
+    }
+  }
+
   /**
-   * Main chat query entrypoint for App360 AI Copilot.
+   * Analyzes an uploaded App360 screenshot or technical image via Mistral Vision API,
+   * strictly enforcing App360-only domain boundaries and separating visible facts from suggestions.
    */
-  async handleQuery({ user, message, context = {}, history = [] }) {
-    const scope = AssistantScopeService.validateAndClassify(message, context, history);
+  async handleVisionAnalysis({
+    user,
+    message,
+    imageDataUrl,
+    imageReference,
+    context = {},
+    history = [],
+    overallStartedAt
+  }) {
+    const permissions = await AssistantDataService.resolveUserPermissions(user);
+    if (!permissions.canReadDashboard && !permissions.canReadAlarms && !permissions.canReadMap) {
+      const err = new Error(
+        `Access denied. Role [${permissions.roleName}] lacks telemetry read permissions for AI vision analysis.`
+      );
+      err.statusCode = 403;
+      err.code = 'FORBIDDEN';
+      throw err;
+    }
+
+    // Strict Security Guard: Never send images to external public APIs if company-controlled VISION_API_URL is absent
+    const visionUrl = MistralClientService.getVisionEndpointUrl();
+    if (!MistralClientService.isVisionConfigured()) {
+      const isExternalBlocked = Boolean(visionUrl) && MistralClientService.isExternalPublicUrl(visionUrl);
+      if (isExternalBlocked) {
+        const blockErr = new Error(
+          'External vision API upload is blocked by App360 security policy. Configure a company-controlled internal VISION_API_URL.'
+        );
+        blockErr.statusCode = 403;
+        blockErr.code = 'EXTERNAL_VISION_BLOCKED';
+        throw blockErr;
+      }
+
+      const standbyReply =
+        'Screenshot uploaded and stored securely inside App360. Live AI image analysis is on standby until a separately hosted, company-controlled Mistral Vision server (VISION_API_URL) is configured—no image data was sent to external APIs.';
+
+      AssistantTelemetryService.recordOutcome({
+        feature: 'VISION_STANDBY_LOCAL_ONLY',
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
+
+      return {
+        reply: standbyReply,
+        intent: 'VISION_ANALYSIS',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: standbyReply,
+          confirmedFacts: [
+            ...(imageReference
+              ? [
+                  { label: 'Uploaded File', value: imageReference.fileName },
+                  {
+                    label: 'Size / Format',
+                    value: `${Math.max(1, Math.round(imageReference.sizeBytes / 1024))} KB • ${imageReference.mimeType}`
+                  }
+                ]
+              : []),
+            { label: 'External API Upload', value: 'Blocked (Internal Only)' },
+            { label: 'Vision Interface', value: `${MistralClientService.getVisionModelName()} Ready` }
+          ]
+        },
+        model: null,
+        cached: false,
+        permissions: {
+          canExecuteIncidentActions: permissions.canExecuteIncidentActions,
+          role: permissions.roleName
+        }
+      };
+    }
+
+    const userQuestion =
+      String(message || '').trim() ||
+      'Analyze this uploaded App360 screenshot, explain any visible telemetry, alerts, errors, or UI issues, and suggest troubleshooting steps.';
+
+    const visionSystemPrompt = [
+      'You are the App360 Enterprise NOC AI Vision Copilot.',
+      'STRICT DOMAIN RULE: Analyze ONLY images relevant to App360, NOC dashboards, live alarms, correlated incidents, network topology diagrams, server/device errors, telemetry charts, system logs, or App360 UI screens.',
+      'If the image is unrelated to App360 or technical/network monitoring (e.g. animals, food, selfies, scenery, memes, random entertainment), set isApp360Relevant=false and reply="No relevant data found in App360.".',
+      'If the image is blurry, heavily cropped, or unreadable, set isImageClear=false and politely ask the user to upload a clearer or higher-resolution screenshot without guessing hidden text.',
+      'FACTUALITY RULE: Never invent alarm IDs, metrics, counts, timestamps, or root causes that are NOT clearly visible in the image. Distinguish visibleFacts from AI-suggested causes and next steps.',
+      'Return valid JSON matching:',
+      JSON.stringify({
+        isApp360Relevant: true,
+        isImageClear: true,
+        reply: '2-4 sentence clear explanation answering the user question from what is visible in the image',
+        visibleFacts: [
+          { label: 'Observed Module / Element', value: 'Exact visible label or value from image' }
+        ],
+        possibleCauses: ['Up to 3 AI-suggested causes framed carefully as possibilities'],
+        potentialImpact: 'Operational or UI impact based on visible cues',
+        troubleshootingSteps: ['Up to 4 practical verification or troubleshooting steps']
+      })
+    ].join('\n');
+
+    const aiResponse = await MistralClientService.completeVisionChat({
+      systemPrompt: visionSystemPrompt,
+      userPrompt: `CURRENT_ROUTE: ${context?.pathname || '/dashboard'}\nUSER_QUESTION: ${userQuestion}`,
+      imageDataUrl,
+      history,
+      jsonMode: true,
+      maxTokens: 600,
+      temperature: 0.1,
+      feature: 'VISION_ANALYSIS'
+    });
+
+    const parsed = aiResponse.parsedJson || {};
+    const rawContent = String(aiResponse.content || '').trim();
+
+    if (
+      parsed.isApp360Relevant === false ||
+      rawContent === NO_RELEVANT_DATA_MESSAGE ||
+      String(parsed.reply || '').trim() === NO_RELEVANT_DATA_MESSAGE
+    ) {
+      AssistantTelemetryService.recordOutcome({
+        feature: 'VISION_OUT_OF_SCOPE',
+        model: aiResponse.model,
+        latencyMs: Date.now() - overallStartedAt,
+        usage: aiResponse.usage || null
+      });
+      return {
+        reply: NO_RELEVANT_DATA_MESSAGE,
+        intent: 'OUT_OF_SCOPE',
+        outOfScope: true,
+        noData: false,
+        structured: null,
+        model: aiResponse.model,
+        cached: false,
+        permissions: {
+          canExecuteIncidentActions: permissions.canExecuteIncidentActions,
+          role: permissions.roleName
+        }
+      };
+    }
+
+    if (parsed.isImageClear === false) {
+      const clarifyReply =
+        (typeof parsed.reply === 'string' && parsed.reply.trim()) ||
+        'The uploaded image is too unclear or low-resolution to read App360 details reliably. Please upload a clearer, sharper screenshot.';
+      AssistantTelemetryService.recordOutcome({
+        feature: 'VISION_UNCLEAR',
+        model: aiResponse.model,
+        latencyMs: Date.now() - overallStartedAt,
+        usage: aiResponse.usage || null
+      });
+      return {
+        reply: clarifyReply,
+        intent: 'VISION_ANALYSIS',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: clarifyReply,
+          confirmedFacts: imageReference
+            ? [{ label: 'Uploaded Image', value: imageReference.fileName }]
+            : []
+        },
+        model: aiResponse.model,
+        cached: false,
+        permissions: {
+          canExecuteIncidentActions: permissions.canExecuteIncidentActions,
+          role: permissions.roleName
+        }
+      };
+    }
+
+    const reply =
+      (typeof parsed.reply === 'string' && parsed.reply.trim()) ||
+      (rawContent && !rawContent.startsWith('{') ? rawContent.slice(0, 800) : '') ||
+      'Completed visual inspection of the uploaded App360 image.';
+
+    const visibleFacts = Array.isArray(parsed.visibleFacts)
+      ? parsed.visibleFacts
+          .filter((f) => f && typeof f.label === 'string' && typeof f.value === 'string')
+          .slice(0, 6)
+          .map((f) => ({
+            label: f.label.trim().slice(0, 60),
+            value: f.value.trim().slice(0, 180)
+          }))
+      : [];
+
+    const cleanArr = (arr, limit = 4) =>
+      Array.isArray(arr)
+        ? arr
+            .filter((x) => typeof x === 'string' && x.trim().length > 0)
+            .slice(0, limit)
+            .map((x) => x.trim().slice(0, 240))
+        : undefined;
+
+    const possibleCauses = cleanArr(parsed.possibleCauses, 3);
+    const troubleshootingSteps = cleanArr(parsed.troubleshootingSteps, 4);
+    const potentialImpact =
+      typeof parsed.potentialImpact === 'string' && parsed.potentialImpact.trim()
+        ? parsed.potentialImpact.trim().slice(0, 260)
+        : undefined;
+
+    const hasAiInsights = Boolean(
+      possibleCauses?.length || troubleshootingSteps?.length || potentialImpact
+    );
+
+    AssistantTelemetryService.recordOutcome({
+      feature: 'VISION_ANALYSIS',
+      model: aiResponse.model,
+      latencyMs: Date.now() - overallStartedAt,
+      usage: aiResponse.usage || null
+    });
+
+    return {
+      reply,
+      intent: 'VISION_ANALYSIS',
+      outOfScope: false,
+      noData: false,
+      structured: {
+        summary: reply,
+        confirmedFacts: visibleFacts,
+        ...(hasAiInsights
+          ? {
+              aiInsights: {
+                possibleCauses,
+                potentialImpact,
+                troubleshootingSteps,
+                disclaimer: VISION_DISCLAIMER
+              }
+            }
+          : {})
+      },
+      model: aiResponse.model,
+      cached: false,
+      metrics: {
+        dbLatencyMs: 0,
+        llmLatencyMs: aiResponse.llmLatencyMs || 0,
+        totalLatencyMs: Date.now() - overallStartedAt,
+        tokenUsage: aiResponse.usage || null,
+        groundedVerified: true
+      },
+      permissions: {
+        canExecuteIncidentActions: permissions.canExecuteIncidentActions,
+        role: permissions.roleName
+      }
+    };
+  }
+
+  /**
+   * Main chat query entrypoint for App360 AI Copilot (persists conversation turns automatically).
+   */
+  async handleQuery({
+    user,
+    message = '',
+    context = {},
+    history = [],
+    conversationId = null,
+    imageId = null,
+    imageAttachment = null
+  }) {
+    const overallStartedAt = Date.now();
+    const userId = user?._id || user?.id;
+
+    if (conversationId && userId && mongoose.connection.readyState === 1) {
+      await AssistantConversationService.assertOwnedConversation({
+        userId,
+        conversationId
+      });
+    }
+
+    let effectiveHistory = Array.isArray(history) ? history : [];
+    if (effectiveHistory.length === 0 && conversationId && userId && mongoose.connection.readyState === 1) {
+      effectiveHistory = await AssistantConversationService.getRecentHistoryForPrompt({
+        userId,
+        conversationId,
+        limit: 6
+      });
+    }
+
+    let imageReference = null;
+    let imageDataUrl = null;
+    if (imageId && userId) {
+      const owned = await AssistantImageService.getOwnedImage({ userId, imageId });
+      imageDataUrl = owned.dataUrl;
+      imageReference = {
+        imageId: owned.asset.imageId,
+        fileName: owned.asset.fileName,
+        mimeType: owned.asset.mimeType,
+        sizeBytes: owned.asset.sizeBytes,
+        url: `/assistant/images/${owned.asset.imageId}`
+      };
+    } else if (imageAttachment && userId) {
+      const stored = await AssistantImageService.storeUploadedImage({
+        userId,
+        fileName: imageAttachment.fileName,
+        mimeType: imageAttachment.mimeType,
+        dataUrl: imageAttachment.dataUrl,
+        conversationId: conversationId || null
+      });
+      imageReference = stored.imageReference;
+      imageDataUrl = stored.dataUrl;
+    }
+
+    const result = await this._executeQueryPipeline({
+      user,
+      message,
+      context,
+      history: effectiveHistory,
+      conversationId,
+      imageDataUrl,
+      imageReference,
+      overallStartedAt
+    });
+
+    const userTextForHistory =
+      String(message || '').trim() ||
+      (imageReference ? `Analyze uploaded image (${imageReference.fileName})` : '');
+
+    const persisted = await this.persistTurnIfDbReady({
+      user,
+      conversationId,
+      userText: userTextForHistory,
+      imageReference,
+      result
+    });
+
+    return {
+      ...result,
+      ...persisted,
+      ...(imageReference ? { userImageReference: imageReference } : {})
+    };
+  }
+
+  async _executeQueryPipeline({
+    user,
+    message = '',
+    context = {},
+    history = [],
+    conversationId = null,
+    imageDataUrl = null,
+    imageReference = null,
+    overallStartedAt
+  }) {
+    const scope = AssistantScopeService.validateAndClassify(message, context, history, {
+      hasImage: Boolean(imageDataUrl)
+    });
     scope.rawMessage = message;
 
     // 1. Deterministic out-of-scope / prompt-injection rejection BEFORE Mistral call
     if (!scope.inScope) {
+      AssistantTelemetryService.recordOutcome({
+        feature: 'OUT_OF_SCOPE',
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
       return {
         reply: NO_RELEVANT_DATA_MESSAGE,
         intent: 'OUT_OF_SCOPE',
@@ -1096,14 +1569,70 @@ class AssistantService {
       };
     }
 
+    // 1a. App360 Vision Image Analysis (if user uploaded an image)
+    if (scope.intent === 'VISION_ANALYSIS' && imageDataUrl) {
+      return await this.handleVisionAnalysis({
+        user,
+        message,
+        imageDataUrl,
+        imageReference,
+        context,
+        history,
+        overallStartedAt
+      });
+    }
+
     // 1b. Standalone conversational greeting or App360 capability help (no Mistral call, RBAC-aware)
     if (scope.intent === 'GREETING' || scope.intent === 'CAPABILITY_HELP') {
-      return await this.buildGreetingOrHelpResponse({ user, scope });
+      const greetingRes = await this.buildGreetingOrHelpResponse({ user, scope });
+      AssistantTelemetryService.recordOutcome({
+        feature: scope.intent,
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
+      return greetingRes;
     }
 
     // 1c. Deterministic RBAC-checked page navigation (no Mistral call)
     if (scope.intent === 'NAVIGATION') {
-      return await this.buildNavigationResponse({ user, scope });
+      const navRes = await this.buildNavigationResponse({ user, scope });
+      AssistantTelemetryService.recordOutcome({
+        feature: 'NAVIGATION',
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
+      return navRes;
+    }
+
+    // 1d. Natural language Bug / Feature Reporting (extract -> clarify OR confirm -> API submit)
+    if (
+      scope.intent === 'REPORT_SUBMISSION' ||
+      scope.intent === 'REPORT_CONFIRM_SUBMIT' ||
+      scope.intent === 'REPORT_CANCEL'
+    ) {
+      const reportFlowRes = await this.handleReportConversationFlow({
+        user,
+        message,
+        context,
+        scope
+      });
+      AssistantTelemetryService.recordOutcome({
+        feature: scope.intent,
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
+      return reportFlowRes;
+    }
+
+    // 1e. Look up user's own submitted feedback / bug reports (strictly excludes adminNotes)
+    if (scope.intent === 'MY_REPORTS_LOOKUP') {
+      const lookupRes = await this.handleMyReportsLookup({ user, scope });
+      AssistantTelemetryService.recordOutcome({
+        feature: 'MY_REPORTS_LOOKUP',
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
+      return lookupRes;
     }
 
     // 2. If user directly asks for a report in chat, delegate cleanly to report pipeline
@@ -1114,14 +1643,21 @@ class AssistantService {
         siteId: scope.entities.siteId,
         deviceId: scope.entities.deviceId,
         context,
-        chartType: scope.entities.chartType
+        chartType: scope.entities.chartType,
+        conversationId,
+        skipPersist: true
       });
     }
 
     // 3. Enforce RBAC + parameterized DB retrieval
     const data = await AssistantDataService.fetchAuthorizedContext({ user, scope });
 
-    if (scope.intent === 'RESTRICTED_ADMIN') {
+    if (scope.intent === 'RESTRICTED_ADMIN' || !data.hasData) {
+      AssistantTelemetryService.recordOutcome({
+        feature: scope.intent,
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
       return {
         reply: NO_RELEVANT_DATA_MESSAGE,
         intent: 'NO_DATA',
@@ -1137,55 +1673,121 @@ class AssistantService {
       };
     }
 
-    // 4. Empty result check BEFORE Mistral call
-    if (!data.hasData) {
-      return {
-        reply: NO_RELEVANT_DATA_MESSAGE,
-        intent: 'NO_DATA',
-        outOfScope: false,
-        noData: true,
-        structured: null,
+    // 4. Deterministic fast-path for pure quantitative / tabular queries (zero Mistral call, always fresh)
+    if (scope.canBypassLlm) {
+      const reply = this.buildDeterministicFallbackReply(data, scope);
+      const result = this.assembleStructuredQueryResult({
+        data,
+        scope,
+        parsed: { reply, groundedVerified: true },
         model: null,
-        cached: false,
-        permissions: {
-          canExecuteIncidentActions: data.permissions.canExecuteIncidentActions,
-          role: data.permissions.roleName
-        }
-      };
+        llmLatencyMs: 0,
+        usage: null,
+        requestStartedAt: overallStartedAt,
+        llmBypassed: true,
+        deduplicated: false
+      });
+      AssistantTelemetryService.recordOutcome({
+        feature: scope.intent,
+        deterministic: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
+      return result;
     }
 
-    // 5. Cache check (role + intent + context + recent history scoped)
+    // 5. Cache check for analytical / summary queries (epoch + dataFingerprint scoped)
     const cacheKey = this.buildCacheKey({
       roleName: data.permissions.roleName,
       intent: scope.intent,
       message,
       context: scope.entities,
+      dataFingerprint: data.dataFingerprint,
       history
     });
     const cachedResult = this.getFromCache(cacheKey);
     if (cachedResult) {
+      AssistantTelemetryService.recordOutcome({
+        feature: scope.intent,
+        model: cachedResult.model || null,
+        cacheHit: true,
+        latencyMs: Date.now() - overallStartedAt
+      });
       return {
         ...cachedResult,
         cached: true
       };
     }
 
-    // 6. Build compact intent-specific context and invoke Mistral API
-    const requestStartedAt = Date.now();
-    const compactContext = this.buildCompactContextPayload(data, scope);
-    const { systemPrompt, maxTokens, temperature } = this.getPromptConfigForIntent(scope.intent);
-    const userPrompt = `USER_QUESTION: ${message}\n\nSYSTEM_CONTEXT:\n${JSON.stringify(compactContext)}`;
+    // 6. In-flight deduplication + compact context preparation + Mistral call + Grounding verification
+    const { value: freshResult, deduplicated } = await AssistantCacheService.runDeduplicated(
+      cacheKey,
+      async () => {
+        const requestStartedAt = Date.now();
+        const compactContext = this.buildCompactContextPayload(data, scope);
+        const { systemPrompt, maxTokens, temperature } = this.getPromptConfigForIntent(scope.intent);
+        const userPrompt = `USER_QUESTION: ${message}\n\nSYSTEM_CONTEXT:\n${JSON.stringify(compactContext)}`;
 
-    const aiResponse = await MistralClientService.completeChat({
-      systemPrompt,
-      userPrompt,
-      history,
-      jsonMode: true,
-      maxTokens,
-      temperature
+        const aiResponse = await MistralClientService.completeChat({
+          systemPrompt,
+          userPrompt,
+          history,
+          jsonMode: true,
+          maxTokens,
+          temperature,
+          feature: scope.intent
+        });
+
+        const parsed = this.validateAndGroundAiResponse(aiResponse, data, scope);
+        const built = this.assembleStructuredQueryResult({
+          data,
+          scope,
+          parsed,
+          model: aiResponse.model,
+          llmLatencyMs: aiResponse.llmLatencyMs || 0,
+          usage: aiResponse.usage || null,
+          requestStartedAt,
+          llmBypassed: false,
+          deduplicated: false
+        });
+
+        this.setInCache(cacheKey, built);
+        return built;
+      }
+    );
+
+    AssistantTelemetryService.recordOutcome({
+      feature: scope.intent,
+      model: freshResult.model || null,
+      cacheHit: false,
+      deduplicated,
+      latencyMs: Date.now() - overallStartedAt,
+      usage: deduplicated ? null : freshResult.metrics?.tokenUsage || null
     });
 
-    const parsed = this.validateAndGroundAiResponse(aiResponse, data, scope);
+    if (deduplicated) {
+      return {
+        ...freshResult,
+        metrics: {
+          ...freshResult.metrics,
+          deduplicated: true
+        }
+      };
+    }
+
+    return freshResult;
+  }
+
+  assembleStructuredQueryResult({
+    data,
+    scope,
+    parsed,
+    model,
+    llmLatencyMs,
+    usage,
+    requestStartedAt,
+    llmBypassed = false,
+    deduplicated = false
+  }) {
     const confirmedFacts = this.extractConfirmedFacts(data, scope);
     const proposedActions = this.buildProposedActions(data, scope, data.permissions);
 
@@ -1246,7 +1848,9 @@ class AssistantService {
         }
       : undefined;
 
-    const adminBlocks = data.adminDataType ? this.buildAdminDataBlocks(data, scope) : { report: null, csvExport: null, chart: null };
+    const adminBlocks = data.adminDataType
+      ? this.buildAdminDataBlocks(data, scope)
+      : { report: null, csvExport: null, chart: null };
     const topologyBlocks =
       !data.adminDataType && scope.intent === 'DEVICE_SITE_LOOKUP'
         ? this.buildTopologyDataBlocks(data, scope)
@@ -1264,9 +1868,10 @@ class AssistantService {
       (scope.entities?.wantsChart ? this.buildChartForContext(data, scope) : null);
 
     // Avoid repeating confirmedFacts when dedicated detail/report card already displays them
-    const showConfirmedFacts = !activeReport && !alertDetails && !incidentSummary && confirmedFacts.length > 0;
+    const showConfirmedFacts =
+      !activeReport && !alertDetails && !incidentSummary && confirmedFacts.length > 0;
 
-    const result = {
+    return {
       reply: parsed.reply,
       intent: scope.intent,
       outOfScope: false,
@@ -1282,29 +1887,46 @@ class AssistantService {
         ...(csvExport ? { csvExport } : {}),
         ...(proposedActions.length > 0 ? { proposedActions } : {})
       },
-      model: aiResponse.model,
+      model,
       cached: false,
       metrics: {
         dbLatencyMs: data.dbLatencyMs || 0,
-        llmLatencyMs: aiResponse.llmLatencyMs || 0,
+        llmLatencyMs,
         totalLatencyMs: (data.dbLatencyMs || 0) + (Date.now() - requestStartedAt),
-        tokenUsage: aiResponse.usage || null,
-        groundedVerified: parsed.groundedVerified
+        tokenUsage: usage,
+        groundedVerified: Boolean(parsed.groundedVerified),
+        llmBypassed,
+        deduplicated
       },
       permissions: {
         canExecuteIncidentActions: data.permissions.canExecuteIncidentActions,
         role: data.permissions.roleName
       }
     };
-
-    this.setInCache(cacheKey, result);
-    return result;
   }
 
   /**
    * Generates deterministic system metrics + Mistral executive analysis for all 6 report types.
    */
-  async generateReport({ user, reportType, siteId, deviceId, context = {}, chartType = null }) {
+  async generateReport({
+    user,
+    reportType,
+    siteId,
+    deviceId,
+    context = {},
+    chartType = null,
+    conversationId = null,
+    skipPersist = false
+  }) {
+    const reportStartAt = Date.now();
+    const userId = user?._id || user?.id;
+    if (!skipPersist && conversationId && userId && mongoose.connection.readyState === 1) {
+      await AssistantConversationService.assertOwnedConversation({
+        userId,
+        conversationId
+      });
+    }
+
     const dataset = await AssistantDataService.fetchReportDataset({
       user,
       reportType,
@@ -1313,6 +1935,11 @@ class AssistantService {
     });
 
     if (!dataset.hasData) {
+      AssistantTelemetryService.recordOutcome({
+        feature: `REPORT:${reportType}`,
+        deterministic: true,
+        latencyMs: Date.now() - reportStartAt
+      });
       return {
         reply: NO_RELEVANT_DATA_MESSAGE,
         intent: 'NO_DATA',
@@ -1335,85 +1962,138 @@ class AssistantService {
 
     const cachedReport = this.getFromCache(cacheKey);
     if (cachedReport) {
+      AssistantTelemetryService.recordOutcome({
+        feature: `REPORT:${reportType}`,
+        model: cachedReport.model || null,
+        cacheHit: true,
+        latencyMs: Date.now() - reportStartAt
+      });
       return {
         ...cachedReport,
         cached: true
       };
     }
 
-    const reportDraft = this.buildDeterministicReportTable(reportType, dataset);
+    const { value: builtReport, deduplicated } = await AssistantCacheService.runDeduplicated(
+      cacheKey,
+      async () => {
+        const reportDraft = this.buildDeterministicReportTable(reportType, dataset);
+        const { systemPrompt, maxTokens, temperature } =
+          this.getPromptConfigForIntent('REPORT_GENERATION');
 
-    const systemPrompt = [
-      'You are the App360 NOC Reporting Engine.',
-      'Summarize ONLY the provided verified metrics and table rows in REPORT_DATA.',
-      'Do not fabricate numbers or entities. Label preventive recommendations clearly as suggestions.',
-      'Return valid JSON with fields:',
-      JSON.stringify({
-        reply: '2-3 sentence executive summary of the report grounded strictly in REPORT_DATA',
-        sections: [
-          { heading: 'Key Findings', bullets: ['...'] },
-          { heading: 'Suggested Preventive Actions (Suggestions)', bullets: ['...'] }
-        ]
-      })
-    ].join('\n');
+        const aiResponse = await MistralClientService.completeChat({
+          systemPrompt,
+          userPrompt: `REPORT_DATA:\n${JSON.stringify({
+            title: reportDraft.title,
+            scopeSummary: reportDraft.scopeSummary,
+            summaryMetrics: reportDraft.summaryMetrics,
+            rows: reportDraft.rows.slice(0, 10)
+          })}`,
+          jsonMode: true,
+          maxTokens,
+          temperature,
+          feature: `REPORT:${reportType}`
+        });
 
-    const reportStartAt = Date.now();
-    const aiResponse = await MistralClientService.completeChat({
-      systemPrompt,
-      userPrompt: `REPORT_DATA:\n${JSON.stringify({
-        title: reportDraft.title,
-        scopeSummary: reportDraft.scopeSummary,
-        summaryMetrics: reportDraft.summaryMetrics,
-        rows: reportDraft.rows.slice(0, 10)
-      })}`,
-      jsonMode: true,
-      maxTokens: 420,
-      temperature: 0.05
+        const allowedIds = this.collectAllowedEntityIds(dataset);
+        const parsed = aiResponse.parsedJson || {};
+
+        const sanitizedSections = Array.isArray(parsed.sections)
+          ? parsed.sections.map((sec) => ({
+              heading: String(sec?.heading || 'Findings'),
+              bullets: Array.isArray(sec?.bullets)
+                ? sec.bullets
+                    .filter((b) => typeof b === 'string' && b.trim())
+                    .slice(0, 4)
+                    .map((b) => this.sanitizeUngroundedEntityIds(b.trim(), allowedIds).text)
+                : []
+            }))
+          : [];
+
+        const reportBlock = {
+          ...reportDraft,
+          sections: sanitizedSections
+        };
+
+        const csvSlug = reportType.toLowerCase().replace(/_/g, '-');
+        const csvExport = this.buildCsvFromTable(reportBlock.columns, reportBlock.rows, csvSlug);
+        const chart = this.buildChartForReport(reportType, reportBlock, chartType);
+
+        const rawSummary =
+          typeof parsed.reply === 'string' && parsed.reply.trim()
+            ? parsed.reply.trim()
+            : `${reportDraft.title} generated from verified App360 data.`;
+        const execSummary = this.sanitizeUngroundedEntityIds(rawSummary, allowedIds).text;
+
+        const result = {
+          reply: execSummary,
+          intent: 'REPORT_GENERATION',
+          outOfScope: false,
+          noData: false,
+          structured: {
+            summary: execSummary,
+            confirmedFacts: [],
+            report: reportBlock,
+            ...(chart ? { chart } : {}),
+            ...(csvExport ? { csvExport } : {})
+          },
+          model: aiResponse.model,
+          cached: false,
+          metrics: {
+            dbLatencyMs: 0,
+            llmLatencyMs: aiResponse.llmLatencyMs || 0,
+            totalLatencyMs: Date.now() - reportStartAt,
+            tokenUsage: aiResponse.usage || null,
+            groundedVerified: true,
+            llmBypassed: false,
+            deduplicated: false
+          },
+          permissions: {
+            canExecuteIncidentActions: dataset.permissions.canExecuteIncidentActions,
+            role: dataset.permissions.roleName
+          }
+        };
+
+        this.setInCache(cacheKey, result);
+        return result;
+      }
+    );
+
+    AssistantTelemetryService.recordOutcome({
+      feature: `REPORT:${reportType}`,
+      model: builtReport.model || null,
+      cacheHit: false,
+      deduplicated,
+      latencyMs: Date.now() - reportStartAt,
+      usage: deduplicated ? null : builtReport.metrics?.tokenUsage || null
     });
 
-    const parsed = aiResponse.parsedJson || {};
-    const reportBlock = {
-      ...reportDraft,
-      sections: Array.isArray(parsed.sections) ? parsed.sections : []
+    const finalReport = deduplicated
+      ? {
+          ...builtReport,
+          metrics: {
+            ...builtReport.metrics,
+            deduplicated: true
+          }
+        }
+      : builtReport;
+
+    if (skipPersist) {
+      return finalReport;
+    }
+
+    const persisted = await this.persistTurnIfDbReady({
+      user,
+      conversationId,
+      userText: `Generate ${reportType.replace(/_/g, ' ')}${siteId ? ` for ${siteId}` : ''}`,
+      imageReference: null,
+      result: finalReport
+    });
+
+    return {
+      ...finalReport,
+      ...persisted
     };
-
-    const csvSlug = reportType.toLowerCase().replace(/_/g, '-');
-    const csvExport = this.buildCsvFromTable(reportBlock.columns, reportBlock.rows, csvSlug);
-    const chart = this.buildChartForReport(reportType, reportBlock, chartType);
-    const execSummary =
-      typeof parsed.reply === 'string' && parsed.reply.trim()
-        ? parsed.reply.trim()
-        : `${reportDraft.title} generated from verified App360 data.`;
-
-    const result = {
-      reply: execSummary,
-      intent: 'REPORT_GENERATION',
-      outOfScope: false,
-      noData: false,
-      structured: {
-        summary: execSummary,
-        confirmedFacts: [],
-        report: reportBlock,
-        ...(chart ? { chart } : {}),
-        ...(csvExport ? { csvExport } : {})
-      },
-      model: aiResponse.model,
-      cached: false,
-      metrics: {
-        dbLatencyMs: 0,
-        llmLatencyMs: aiResponse.llmLatencyMs || 0,
-        totalLatencyMs: Date.now() - reportStartAt,
-        tokenUsage: aiResponse.usage || null,
-        groundedVerified: true
-      },
-      permissions: {
-        canExecuteIncidentActions: dataset.permissions.canExecuteIncidentActions,
-        role: dataset.permissions.roleName
-      }
-    };
-
-    this.setInCache(cacheKey, result);
-    return result;
   }
 
   buildDeterministicReportTable(reportType, dataset) {
@@ -1421,7 +2101,7 @@ class AssistantService {
     const baseExport = (slug) => ({
       exportable: true,
       suggestedFilename: `app360-${slug}-${generatedAt.slice(0, 10)}.pdf`,
-      supportedFormats: ['CHAT_PREVIEW', 'PDF_READY']
+      supportedFormats: ['CHAT_PREVIEW', 'CSV', 'PDF']
     });
 
     if (reportType === 'DAILY_ALERT_SUMMARY') {
@@ -1759,6 +2439,443 @@ class AssistantService {
       status: 'EXECUTED',
       message: `Approved & executed ${actionType.replace('_EVENT', '').toLowerCase()} on incident ${updatedEvent.eventId} (status is now ${updatedEvent.status}).`,
       updatedEvent
+    };
+  }
+
+  /**
+   * Infers affected App360 module from natural language description and optional active route.
+   */
+  inferReportModule(text, pathname = '') {
+    const combined = `${text || ''}`.toLowerCase();
+    if (/\b(dashboard|kpi|trend|chart|widget|notification|notifications)\b/.test(combined)) {
+      return 'Dashboard';
+    }
+    if (/\b(topology|network\s+map|map|leaflet|marker|node\s+inspector)\b/.test(combined)) {
+      return 'Network Topology';
+    }
+    if (/\b(live\s+alarms?|alarm\s+table|alarms?|alerts?)\b/.test(combined)) {
+      return 'Live Alarms';
+    }
+    if (/\b(correlated|correlation|incidents?|events?)\b/.test(combined)) {
+      return 'Correlated Incidents';
+    }
+    if (/\b(ingestion|api\s+sources?|adapter|polling|mock)\b/.test(combined)) {
+      return 'Ingestion';
+    }
+    if (/\b(user\s+(directory|management|accounts?)|users?)\b/.test(combined)) {
+      return 'User Management';
+    }
+    if (/\b(rbac|roles?|permissions?|matrix)\b/.test(combined)) {
+      return 'RBAC';
+    }
+    if (/\b(copilot|ai\s+assistant|chatbot|mistral)\b/.test(combined)) {
+      return 'AI Copilot';
+    }
+    if (/\b(settings?|theme|dark\s+mode|light\s+mode|feedback)\b/.test(combined)) {
+      return 'Settings';
+    }
+
+    const p = String(pathname || '').toLowerCase();
+    if (p.startsWith('/map')) return 'Network Topology';
+    if (p.startsWith('/alarms')) return 'Live Alarms';
+    if (p.startsWith('/events')) return 'Correlated Incidents';
+    if (p.startsWith('/api-sources')) return 'Ingestion';
+    if (p.startsWith('/dashboard/users')) return 'User Management';
+    if (p.startsWith('/dashboard/roles') || p.startsWith('/dashboard/permissions')) return 'RBAC';
+    if (p.startsWith('/dashboard')) return 'Dashboard';
+    if (p.startsWith('/settings')) return 'Settings';
+    return 'Other';
+  }
+
+  /**
+   * Extracts clean title, type, description, module, and priority from natural language report prompt.
+   */
+  extractReportDraft(message, context = {}, scope = {}) {
+    const raw = String(message || '').trim();
+    const lower = raw.toLowerCase();
+
+    const isSuggestion =
+      scope.entities?.fallbackType === 'FEATURE_SUGGESTION' ||
+      /\b(suggest|suggestion|improvement|feature(\s+request)?|enhancement)\b/i.test(lower);
+    const reportType = isSuggestion ? 'FEATURE_SUGGESTION' : 'BUG';
+
+    let priority = 'MEDIUM';
+    const explicitPriority = raw.match(/\bpriority\s*[:=-]?\s*(low|medium|high|critical)\b/i);
+    if (explicitPriority) {
+      priority = explicitPriority[1].toUpperCase();
+    } else if (/\b(critical|urgent|crash|crashing|down|outage|unusable)\b/i.test(lower)) {
+      priority = 'CRITICAL';
+    } else if (/\b(high|broken|fails|not\s+working|unable|cannot|error)\b/i.test(lower)) {
+      priority = reportType === 'BUG' ? 'HIGH' : 'MEDIUM';
+    } else if (/\b(low|minor|cosmetic|typo|nice\s+to\s+have)\b/i.test(lower)) {
+      priority = 'LOW';
+    }
+
+    // Strip leading reporting command prefix to recover clean title/description
+    let body = raw
+      .replace(
+        /^\s*(?:(?:please|can\s+you|could\s+you|would\s+you|help\s+me)\s+)?(?:(?:i(?:'d|\s+would)?\s+like\s+to|i\s+want\s+to|i\s+need\s+to|let'?s)\s+)?(?:report|submit|log|file|raise|create|send)\s+(?:me\s+)?(?:this\s+|a\s+|an\s+|the\s+)?(?:bug(?:\s+report)?|issue(?:\s+report)?|defect|glitch|feature\s+(?:suggestion|request)|suggestion|improvement|enhancement|feedback)\s*(?:about|regarding|for|that|:|-)?\s*/i,
+        ''
+      )
+      .replace(
+        /^\s*(?:(?:please|can\s+you|could\s+you)\s+)?(?:(?:i(?:'d|\s+would)?\s+like\s+to|i\s+want\s+to)\s+)?(?:suggest\s+(?:an?\s+)?(?:improvement|feature|enhancement|change)\s*(?:about|regarding|for|that|:|-)?\s*)/i,
+        ''
+      )
+      .replace(/^\s*(?:bug\s+report|feature\s+(?:suggestion|request)|suggestion|feedback)\s*[:=-]?\s*/i, '')
+      .replace(/\s*\bpriority\s*[:=-]?\s*(low|medium|high|critical)\b\.?/i, '')
+      .trim();
+
+    body = body.replace(/^["']|["']$/g, '').trim();
+
+    const affectedModule = this.inferReportModule(body || raw, context?.pathname);
+    const cleanedTitle = body
+      .replace(/[.!?]+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140);
+
+    return {
+      reportType,
+      title: cleanedTitle,
+      description: body,
+      affectedModule,
+      priority,
+      sourceRoute: context?.pathname || ''
+    };
+  }
+
+  /**
+   * Handles conversational Bug & Feature reporting without ever bypassing confirmation or inventing IDs.
+   */
+  async handleReportConversationFlow({ user, message, context = {}, scope = {} }) {
+    const permissions = await AssistantDataService.resolveUserPermissions(user);
+
+    // Admins do not submit user bug/feature reports; direct them to the management portal
+    if (permissions.isAdmin) {
+      const reply =
+        'Administrators do not submit user bug or feature reports. You can review, filter, update statuses, and resolve submitted reports in Settings -> Feedback & Bug Reports (/settings).';
+      return {
+        reply,
+        intent: 'REPORT_SUBMISSION',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: reply,
+          confirmedFacts: [{ label: 'Account Role', value: permissions.roleName }],
+          navigation: {
+            path: '/settings',
+            label: 'Feedback & Bug Reports',
+            description: 'Open Admin Report Management in System Settings',
+            autoNavigate: false
+          }
+        },
+        model: null,
+        cached: false
+      };
+    }
+
+    if (scope.intent === 'REPORT_CANCEL') {
+      const reply =
+        'Report submission cancelled. No report was created. You can describe another bug or improvement anytime, or submit directly under Settings -> Feedback & Bug Reports.';
+      return {
+        reply,
+        intent: 'REPORT_CANCEL',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: reply,
+          confirmedFacts: []
+        },
+        model: null,
+        cached: false
+      };
+    }
+
+    // Confirmed via typed "Yes" / "Confirm" after summary -> invoke authenticated ReportService
+    if (scope.intent === 'REPORT_CONFIRM_SUBMIT') {
+      const draft = scope.entities?.draft || {};
+      if (!draft.title || draft.title.length < 3 || !draft.description || draft.description.length < 10) {
+        const clarifyReply =
+          'Could you describe the bug or improvement you want to report? Please include what happened and which App360 module is affected.';
+        return {
+          reply: clarifyReply,
+          intent: 'REPORT_SUBMISSION',
+          outOfScope: false,
+          noData: false,
+          structured: {
+            summary: clarifyReply,
+            confirmedFacts: []
+          },
+          model: null,
+          cached: false
+        };
+      }
+
+      const createdReport = await ReportService.createReport({
+        user,
+        payload: {
+          reportType: draft.reportType || 'BUG',
+          title: draft.title,
+          description: draft.description,
+          affectedModule: draft.affectedModule || 'Other',
+          priority: draft.priority || 'MEDIUM',
+          sourceRoute: context?.pathname || '',
+          sourceChannel: 'AI_COPILOT'
+        }
+      });
+
+      const typeLabel =
+        createdReport.reportType === 'FEATURE_SUGGESTION'
+          ? 'feature suggestion'
+          : 'bug report';
+      const reply = `Your ${typeLabel} has been submitted successfully. Report ID: ${createdReport.reportId}.`;
+
+      return {
+        reply,
+        intent: 'REPORT_CONFIRM_SUBMIT',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: reply,
+          confirmedFacts: [
+            { label: 'Report ID', value: createdReport.reportId },
+            {
+              label: 'Type',
+              value: createdReport.reportType === 'FEATURE_SUGGESTION' ? 'Feature Suggestion' : 'Bug'
+            },
+            { label: 'Module', value: createdReport.affectedModule },
+            { label: 'Priority', value: createdReport.priority },
+            { label: 'Status', value: createdReport.status }
+          ],
+          navigation: {
+            path: '/settings',
+            label: 'Track in Settings',
+            description: `View ${createdReport.reportId} under My Submitted Reports`,
+            autoNavigate: false
+          }
+        },
+        model: null,
+        cached: false
+      };
+    }
+
+    // Step 1: Extract fields from natural language and check if essential details are missing
+    const draft = this.extractReportDraft(message, context, scope);
+
+    if (!draft.description || draft.description.length < 10 || draft.title.length < 3) {
+      const typeWord =
+        draft.reportType === 'FEATURE_SUGGESTION' ? 'feature suggestion' : 'bug report';
+      const clarifyReply = `Could you describe the bug or improvement you want to report? Please share a brief description of the ${typeWord} and which App360 module is affected.`;
+      return {
+        reply: clarifyReply,
+        intent: 'REPORT_SUBMISSION',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: clarifyReply,
+          confirmedFacts: [],
+          suggestedActions: [
+            'Report this bug: Dashboard notifications are not working.',
+            'Submit a suggestion: Add an export button to the alarm table.'
+          ]
+        },
+        model: null,
+        cached: false
+      };
+    }
+
+    const humanType =
+      draft.reportType === 'FEATURE_SUGGESTION' ? 'Feature Suggestion' : 'Bug';
+    const introWord =
+      draft.reportType === 'FEATURE_SUGGESTION'
+        ? 'submit a feature suggestion'
+        : 'report a bug';
+
+    const confirmReply = [
+      `I understood that you want to ${introWord}.`,
+      '',
+      `Title: ${draft.title}`,
+      `Type: ${humanType}`,
+      `Module: ${draft.affectedModule}`,
+      `Priority: ${draft.priority}`,
+      `Description: ${draft.description}`,
+      '',
+      'Would you like me to submit this report?'
+    ].join('\n');
+
+    return {
+      reply: confirmReply,
+      intent: 'REPORT_SUBMISSION',
+      outOfScope: false,
+      noData: false,
+      structured: {
+        summary: confirmReply,
+        confirmedFacts: [],
+        proposedReport: {
+          proposalId: `rpt-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+          reportType: draft.reportType,
+          title: draft.title,
+          description: draft.description,
+          affectedModule: draft.affectedModule,
+          priority: draft.priority,
+          sourceRoute: draft.sourceRoute,
+          status: 'PENDING'
+        }
+      },
+      model: null,
+      cached: false
+    };
+  }
+
+  /**
+   * Lets authenticated users query their own submitted reports via AI Copilot
+   * (or lets Admin look up summary counts). Strictly omits adminNotes for non-Admins.
+   */
+  async handleMyReportsLookup({ user, scope = {} }) {
+    const permissions = await AssistantDataService.resolveUserPermissions(user);
+    const requestedId = scope.entities?.reportId;
+
+    if (requestedId) {
+      try {
+        const report = await ReportService.getReportDetails({
+          user,
+          reportId: requestedId
+        });
+        const facts = [
+          { label: 'Report ID', value: report.reportId },
+          {
+            label: 'Type',
+            value: report.reportType === 'FEATURE_SUGGESTION' ? 'Feature Suggestion' : 'Bug'
+          },
+          { label: 'Module', value: report.affectedModule },
+          { label: 'Priority', value: report.priority },
+          { label: 'Status', value: report.status }
+        ];
+        if (report.resolutionNotes) {
+          facts.push({ label: 'Resolution Notes', value: report.resolutionNotes });
+        }
+        const reply = `Report ${report.reportId} ("${report.title}") is currently ${report.status}.${report.resolutionNotes ? ` Resolution notes: ${report.resolutionNotes}` : ''}`;
+        return {
+          reply,
+          intent: 'MY_REPORTS_LOOKUP',
+          outOfScope: false,
+          noData: false,
+          structured: {
+            summary: reply,
+            confirmedFacts: facts,
+            navigation: {
+              path: '/settings',
+              label: 'Open Feedback & Bug Reports',
+              description: 'View full status timeline in Settings',
+              autoNavigate: false
+            }
+          },
+          model: null,
+          cached: false
+        };
+      } catch (err) {
+        if (err.statusCode === 403 || err.statusCode === 404) {
+          return {
+            reply:
+              err.statusCode === 403
+                ? err.message
+                : NO_RELEVANT_DATA_MESSAGE,
+            intent: err.statusCode === 403 ? 'RESTRICTED_ADMIN' : 'NO_DATA',
+            outOfScope: false,
+            noData: err.statusCode === 404,
+            structured: null,
+            model: null,
+            cached: false
+          };
+        }
+        throw err;
+      }
+    }
+
+    if (permissions.isAdmin) {
+      const adminList = await ReportService.adminListReports({ query: { limit: 10 } });
+      if (!adminList.total) {
+        return {
+          reply: NO_RELEVANT_DATA_MESSAGE,
+          intent: 'NO_DATA',
+          outOfScope: false,
+          noData: true,
+          structured: null,
+          model: null,
+          cached: false
+        };
+      }
+      const s = adminList.summary;
+      const reply = `There are ${s.all} submitted feedback reports (${s.bugs} bugs, ${s.suggestions} suggestions): ${s.pendingReview} pending review, ${s.inProgress} in progress, ${s.resolved} resolved, ${s.rejected} rejected.`;
+      return {
+        reply,
+        intent: 'MY_REPORTS_LOOKUP',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: reply,
+          confirmedFacts: [
+            { label: 'All Reports', value: String(s.all) },
+            { label: 'Pending Review', value: String(s.pendingReview) },
+            { label: 'In Progress', value: String(s.inProgress) },
+            { label: 'Resolved', value: String(s.resolved) }
+          ],
+          navigation: {
+            path: '/settings',
+            label: 'Manage Reports',
+            description: 'Open Admin Feedback & Bug Reports in Settings',
+            autoNavigate: false
+          }
+        },
+        model: null,
+        cached: false
+      };
+    }
+
+    const myReports = await ReportService.listMyReports({ user, query: { limit: 10 } });
+    if (!myReports.total) {
+      return {
+        reply: 'You have not submitted any bug reports or feature suggestions yet.',
+        intent: 'MY_REPORTS_LOOKUP',
+        outOfScope: false,
+        noData: false,
+        structured: {
+          summary: 'You have not submitted any bug reports or feature suggestions yet.',
+          confirmedFacts: [],
+          navigation: {
+            path: '/settings',
+            label: 'Submit in Settings',
+            description: 'Open Feedback & Bug Reports under System Settings',
+            autoNavigate: false
+          }
+        },
+        model: null,
+        cached: false
+      };
+    }
+
+    const latest = myReports.reports[0];
+    const reply = `You have ${myReports.total} submitted report(s). Latest: ${latest.reportId} ("${latest.title}") — ${latest.status}.`;
+    return {
+      reply,
+      intent: 'MY_REPORTS_LOOKUP',
+      outOfScope: false,
+      noData: false,
+      structured: {
+        summary: reply,
+        confirmedFacts: myReports.reports.slice(0, 4).map((r) => ({
+          label: `${r.reportId} (${r.affectedModule})`,
+          value: r.status
+        })),
+        navigation: {
+          path: '/settings',
+          label: 'View My Reports',
+          description: 'Track full details under Settings -> Feedback & Bug Reports',
+          autoNavigate: false
+        }
+      },
+      model: null,
+      cached: false
     };
   }
 }

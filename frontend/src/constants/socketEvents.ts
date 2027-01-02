@@ -11,7 +11,9 @@ export const SERVER_EVENTS = {
   INCIDENT_CREATED: 'incident:created',
   INCIDENT_UPDATED: 'incident:updated',
   DEVICE_STATUS: 'device:status',
-  NOTIFICATION_NEW: 'notification:new'
+  NOTIFICATION_NEW: 'notification:new',
+  REPORT_CREATED: 'report:created',
+  REPORT_STATUS_UPDATED: 'report:status_updated'
 } as const;
 
 export const CLIENT_EVENTS = {

@@ -17,7 +17,7 @@ class AuditLogRepository extends BaseRepository {
     const [logs, total] = await Promise.all([
       this.model
         .find(filter)
-        .populate('actorId', 'name email')
+        .populate('actorId', 'name email avatar')
         .sort(sort)
         .skip(skip)
         .limit(limit),

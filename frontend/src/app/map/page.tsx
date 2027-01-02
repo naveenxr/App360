@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import MapFilterBar from '../../components/map/MapFilterBar';
 import PageHeader from '../../components/ui/PageHeader';
 import Button from '../../components/ui/Button';
+import Reveal from '../../components/ui/Reveal';
 import topologyService from '../../services/topologyService';
 import alarmService from '../../services/alarmService';
 import { Site, NodeLiveAlarmsResponse, TopologySummary } from '../../types/topology';
@@ -19,7 +20,7 @@ import { MapPin, Activity, Layers, X, Code, Loader2, RefreshCw, Clock } from 'lu
 const NetworkMap = dynamic(() => import('../../components/map/NetworkMap'), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-[540px] sm:h-[650px] rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col items-center justify-center text-[var(--text-muted)] shadow-[var(--shadow-card)]">
+    <div className="w-full h-[540px] sm:h-[650px] rounded-2xl glass-surface flex flex-col items-center justify-center text-[var(--text-muted)]">
       <Loader2 className="w-8 h-8 animate-spin text-[var(--accent-primary)] mb-3" />
       <span className="text-xs font-medium">Initializing Cartographic Topology Map...</span>
     </div>
@@ -248,19 +249,28 @@ export default function MapPage() {
         }
       />
 
-      <MapFilterBar
-        region={region}
-        onRegionChange={setRegion}
-        severity={severity}
-        onSeverityChange={setSeverity}
-        search={search}
-        onSearchChange={setSearch}
-        onReset={handleResetFilters}
-        summary={summary}
-      />
+      <Reveal delayMs={40}>
+        <MapFilterBar
+          region={region}
+          onRegionChange={setRegion}
+          severity={severity}
+          onSeverityChange={setSeverity}
+          search={search}
+          onSearchChange={setSearch}
+          onReset={handleResetFilters}
+          summary={summary}
+        />
+      </Reveal>
 
-      <div className="relative grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <div className={inspectedNode || isLoadingNode || nodeError ? 'lg:col-span-3' : 'lg:col-span-4'}>
+      <Reveal delayMs={90} asSection>
+      <div className="relative grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-5">
+        <div
+          className={
+            inspectedNode || isLoadingNode || nodeError
+              ? 'md:col-span-8 lg:col-span-8 xl:col-span-9'
+              : 'md:col-span-8 lg:col-span-12'
+          }
+        >
           <NetworkMap
             sites={filteredSites}
             selectedSite={selectedSite}
@@ -270,7 +280,7 @@ export default function MapPage() {
         </div>
 
         {(inspectedNode || isLoadingNode || nodeError) && (
-          <div className="lg:col-span-1 bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-xl p-5 shadow-[var(--shadow-card)] flex flex-col justify-between max-h-[650px] overflow-hidden">
+          <div className="md:col-span-8 lg:col-span-4 xl:col-span-3 glass-surface rounded-2xl p-5 flex flex-col justify-between max-h-[650px] overflow-hidden animate-modal-in">
             <div className="flex flex-col h-full overflow-hidden">
               <div className="flex items-center justify-between pb-3 border-b border-[var(--border-default)] mb-4">
                 <div className="flex items-center gap-2">
@@ -403,6 +413,7 @@ export default function MapPage() {
           </pre>
         )}
       </Modal>
+      </Reveal>
     </div>
   );
 }

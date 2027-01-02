@@ -28,6 +28,12 @@ const userSchema = new mongoose.Schema(
       ref: 'Role',
       required: [true, 'Role assignment is required']
     },
+    avatar: {
+      type: String,
+      trim: true,
+      maxlength: [600000, 'Avatar payload exceeds maximum size'],
+      default: ''
+    },
     isActive: {
       type: Boolean,
       default: true

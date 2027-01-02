@@ -33,13 +33,17 @@ const auditLogSchema = new mongoose.Schema(
         'PERMISSION_CHANGED',
         'AI_ACTION_APPROVED',
         'AI_ACTION_REJECTED',
-        'AI_ACTION_EXECUTED'
+        'AI_ACTION_EXECUTED',
+        'REPORT_CREATED',
+        'REPORT_STATUS_UPDATED',
+        'REPORT_NOTES_UPDATED',
+        'PROFILE_AVATAR_UPDATED'
       ],
       index: true
     },
     targetType: {
       type: String,
-      enum: ['USER', 'ROLE', 'PERMISSION', 'EVENT', 'ALARM', 'AI_RECOMMENDATION'],
+      enum: ['USER', 'ROLE', 'PERMISSION', 'EVENT', 'ALARM', 'AI_RECOMMENDATION', 'REPORT'],
       required: true,
       index: true
     },

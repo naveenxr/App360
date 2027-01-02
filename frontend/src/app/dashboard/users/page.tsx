@@ -7,9 +7,11 @@ import roleService from '../../../services/roleService';
 import { ManagedUser, Role } from '../../../types/rbac';
 import { useAuth } from '../../../context/AuthContext';
 import Modal from '../../../components/common/Modal';
+import UserAvatar from '../../../components/common/UserAvatar';
 import PageHeader from '../../../components/ui/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
+import Reveal from '../../../components/ui/Reveal';
 import { Input, Select } from '../../../components/ui/FormControls';
 import { DataTableContainer, PaginationFooter } from '../../../components/ui/DataTable';
 import { LoadingState, ErrorBanner } from '../../../components/ui/StatusStates';
@@ -154,85 +156,93 @@ export default function UsersManagementPage() {
       />
 
       {/* Filter Toolbar */}
-      <Card className="p-4 flex flex-col md:flex-row items-center gap-3 text-xs">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
-            type="text"
-            placeholder="Search by name or email address..."
-            value={searchTerm}
+      <Reveal delayMs={40}>
+        <Card className="p-4 grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 items-center gap-3 text-[13px]">
+          <div className="relative md:col-span-4 lg:col-span-6 w-full">
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Search by name or email address..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+              className="pl-9"
+            />
+          </div>
+
+          <Select
+            value={selectedRoleId}
             onChange={(e) => {
-              setSearchTerm(e.target.value);
+              setSelectedRoleId(e.target.value);
               setPage(1);
             }}
-            className="pl-9"
-          />
-        </div>
+            className="md:col-span-2 lg:col-span-3 w-full"
+          >
+            <option value="">All Roles</option>
+            {roles.map((r) => (
+              <option key={r.id || r._id} value={r.id || r._id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
 
-        <Select
-          value={selectedRoleId}
-          onChange={(e) => {
-            setSelectedRoleId(e.target.value);
-            setPage(1);
-          }}
-          className="w-full md:w-48"
-        >
-          <option value="">All Roles</option>
-          {roles.map((r) => (
-            <option key={r.id || r._id} value={r.id || r._id}>
-              {r.name}
-            </option>
-          ))}
-        </Select>
-
-        <Select
-          value={selectedStatus}
-          onChange={(e) => {
-            setSelectedStatus(e.target.value);
-            setPage(1);
-          }}
-          className="w-full md:w-44"
-        >
-          <option value="">All Statuses</option>
-          <option value="true">Active Only</option>
-          <option value="false">Deactivated Only</option>
-        </Select>
-      </Card>
+          <Select
+            value={selectedStatus}
+            onChange={(e) => {
+              setSelectedStatus(e.target.value);
+              setPage(1);
+            }}
+            className="md:col-span-2 lg:col-span-3 w-full"
+          >
+            <option value="">All Statuses</option>
+            <option value="true">Active Only</option>
+            <option value="false">Deactivated Only</option>
+          </Select>
+        </Card>
+      </Reveal>
 
       {/* Users Table */}
-      <DataTableContainer>
-        {isLoading ? (
-          <LoadingState label="Loading enterprise user roster..." />
-        ) : users.length === 0 ? (
-          <div className="py-16 text-center text-[var(--text-muted)] text-xs">
-            No users match the specified criteria.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] font-semibold uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4">User</th>
-                  <th className="py-3 px-4">Email</th>
-                  <th className="py-3 px-4">Assigned Role</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Provisioned</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
-                {users.map((u) => {
-                  const roleName = getRoleName(u);
-                  const isUserActive = u.isActive !== false;
-                  const userId = u.id || (u as unknown as { _id?: string })._id || '';
+      <Reveal delayMs={90}>
+        <DataTableContainer>
+          {isLoading ? (
+            <LoadingState label="Loading enterprise user roster..." />
+          ) : users.length === 0 ? (
+            <div className="py-16 text-center text-[var(--text-muted)] text-xs">
+              No users match the specified criteria.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--text-muted)] font-semibold uppercase tracking-wider text-[11px]">
+                    <th className="py-3 px-4">User</th>
+                    <th className="py-3 px-4">Email</th>
+                    <th className="py-3 px-4">Assigned Role</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Provisioned</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-default)] text-[var(--text-primary)]">
+                  {users.map((u) => {
+                    const roleName = getRoleName(u);
+                    const isUserActive = u.isActive !== false;
+                    const userId = u.id || (u as unknown as { _id?: string })._id || '';
 
-                  return (
-                    <tr key={userId} className="hover:bg-[var(--bg-subtle)] transition-colors">
+                    return (
+                      <tr key={userId} className="hover:bg-[var(--bg-hover)] transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-soft-border)] flex items-center justify-center text-[var(--accent-primary)] font-bold text-xs shrink-0">
-                            {u.name?.charAt(0).toUpperCase() || 'U'}
-                          </div>
+                          <UserAvatar
+                            name={u.name}
+                            email={u.email}
+                            avatar={u.avatar}
+                            size="md"
+                            showStatusDot
+                            isActive={isUserActive}
+                          />
                           <div>
                             <p className="font-semibold text-[var(--text-primary)]">{u.name}</p>
                             <p className="text-[10px] text-[var(--text-muted)] font-mono">
@@ -324,7 +334,8 @@ export default function UsersManagementPage() {
           itemLabel="provisioned users"
           onPageChange={(nextPage) => setPage(nextPage)}
         />
-      </DataTableContainer>
+        </DataTableContainer>
+      </Reveal>
 
       {/* Confirmation Modal for Account Status Toggle */}
       <Modal

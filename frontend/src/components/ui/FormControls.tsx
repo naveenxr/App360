@@ -14,7 +14,7 @@ export const Input: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({
   ...props
 }) => (
   <input
-    className={`w-full px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:ring-2 focus:ring-[var(--accent-primary)]/15 transition-all ${className}`}
+    className={`w-full px-3 py-2 rounded-xl bg-[var(--glass-subtle-bg)] backdrop-blur-sm border border-[var(--glass-border)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--glass-elevated-bg)] focus:ring-2 focus:ring-[var(--accent-primary)]/18 transition-all ${className}`}
     {...props}
   />
 );
@@ -25,7 +25,7 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = (
   ...props
 }) => (
   <select
-    className={`w-full px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:ring-2 focus:ring-[var(--accent-primary)]/15 transition-all ${className}`}
+    className={`w-full px-3 py-2 rounded-xl bg-[var(--glass-subtle-bg)] backdrop-blur-sm border border-[var(--glass-border)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--glass-elevated-bg)] focus:ring-2 focus:ring-[var(--accent-primary)]/18 transition-all ${className}`}
     {...props}
   >
     {children}
@@ -37,7 +37,7 @@ export const Textarea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement
   ...props
 }) => (
   <textarea
-    className={`w-full px-3 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-default)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--bg-surface)] focus:ring-2 focus:ring-[var(--accent-primary)]/15 transition-all ${className}`}
+    className={`w-full px-3 py-2 rounded-xl bg-[var(--glass-subtle-bg)] backdrop-blur-sm border border-[var(--glass-border)] text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:bg-[var(--glass-elevated-bg)] focus:ring-2 focus:ring-[var(--accent-primary)]/18 transition-all ${className}`}
     {...props}
   />
 );

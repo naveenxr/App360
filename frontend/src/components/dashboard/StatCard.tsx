@@ -2,6 +2,8 @@
 
 import React from 'react';
 import { AreaChart, Area, ResponsiveContainer } from 'recharts';
+import { ArrowUpRight } from 'lucide-react';
+import ContextualAiButton from '../assistant/ContextualAiButton';
 
 interface StatCardProps {
   title: string;
@@ -11,6 +13,10 @@ interface StatCardProps {
   trend?: string;
   trendData?: number[];
   variant?: 'default' | 'danger' | 'warning' | 'info' | 'success';
+  onClick?: () => void;
+  clickLabel?: string;
+  onExplainAi?: () => void;
+  aiTooltip?: string;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -21,6 +27,10 @@ export const StatCard: React.FC<StatCardProps> = ({
   trend,
   trendData,
   variant = 'default',
+  onClick,
+  clickLabel,
+  onExplainAi,
+  aiTooltip = 'Explain with AI',
 }) => {
   const variantStyles = {
     default: {
@@ -39,9 +49,9 @@ export const StatCard: React.FC<StatCardProps> = ({
       stroke: '#F59E0B',
     },
     info: {
-      border: 'border-[var(--status-info-border)]',
-      iconBg: 'bg-[var(--status-info-bg)] text-[var(--status-info-text)] border border-[var(--status-info-border)]',
-      stroke: '#3B82F6',
+      border: 'border-[var(--accent-soft-border)]',
+      iconBg: 'bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-soft-border)]',
+      stroke: '#7C3AED',
     },
     success: {
       border: 'border-[var(--status-success-border)]',
@@ -52,26 +62,59 @@ export const StatCard: React.FC<StatCardProps> = ({
 
   const sparkData = trendData?.map((v, i) => ({ i, v }));
 
+  const interactiveClasses = onClick
+    ? 'cursor-pointer hover:border-[var(--accent-primary)]/50 hover:shadow-[0_12px_30px_-10px_rgba(124,58,237,0.28)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] group/card'
+    : '';
+
   return (
     <div
-      className={`p-5 rounded-xl border ${variantStyles.border} bg-[var(--bg-surface)] flex flex-col justify-between shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-card-hover)] transition-all`}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `${title}: ${value}${clickLabel ? ` — ${clickLabel}` : ''}` : undefined}
+      onClick={onClick}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      className={`p-5 rounded-2xl glass-surface glass-interactive ${variantStyles.border} ${interactiveClasses} flex flex-col justify-between hover:-translate-y-[1px] h-full`}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider truncate">
+        <p className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider truncate">
           {title}
         </p>
-        <div className={`p-2 rounded-lg shrink-0 ${variantStyles.iconBg}`}>{icon}</div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onExplainAi && (
+            <ContextualAiButton
+              onClick={() => onExplainAi()}
+              ariaLabel={`Explain ${title} with AI`}
+              tooltip={aiTooltip}
+            />
+          )}
+          <div className={`p-2 rounded-lg shrink-0 ${variantStyles.iconBg}`}>{icon}</div>
+        </div>
       </div>
 
-      <div className="mt-3 flex items-end justify-between gap-2">
+      <div className="mt-4 flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight tabular-nums">
+          <h3 className="text-[28px] sm:text-[30px] leading-none font-bold text-[var(--text-primary)] tracking-tight tabular-nums">
             {value}
           </h3>
-          {(subtitle || trend) && (
-            <div className="mt-1 flex items-center gap-2 text-xs text-[var(--text-muted)] truncate">
+          {(subtitle || trend || (onClick && clickLabel)) && (
+            <div className="mt-2 flex items-center gap-1.5 text-xs text-[var(--text-muted)] truncate">
               {subtitle && <span className="truncate">{subtitle}</span>}
               {trend && <span className="text-[var(--accent-primary)] font-semibold">{trend}</span>}
+              {onClick && (
+                <ArrowUpRight
+                  className="w-3.5 h-3.5 text-[var(--accent-primary)] opacity-0 -translate-x-0.5 group-hover/card:opacity-100 group-hover/card:translate-x-0 transition-all shrink-0"
+                  aria-hidden="true"
+                />
+              )}
             </div>
           )}
         </div>
